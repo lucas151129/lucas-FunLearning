@@ -129,6 +129,16 @@ const GAMES = [
     entry: "games/math/ricochet/index.html",
   },
   {
+    id: "math-racer",
+    category: "math",
+    title: "函數賽車",
+    level: "middle",
+    blurb: "算對 m 與 c，讓車沿 y = mx + c 穿過金幣、避開障礙，三關全清。",
+    maxScore: 360,
+    icon: "assets/games/math-function-racer.png?v=1",
+    entry: "games/math/function-racer/index.html",
+  },
+  {
     id: "math-snake",
     category: "math",
     title: "正負數貪食蛇",
