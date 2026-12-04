@@ -1,0 +1,1254 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#07101c">
+<title>分子建構器 · 3D 化學</title>
+<script>
+/* 先掛錯誤收集，任何載入或執行錯都會留在 __errs 給驗收看 */
+window.__errs = [];
+window.addEventListener('error', function (e) {
+  var t = e && e.target;
+  if (t && (t.tagName === 'SCRIPT' || t.tagName === 'LINK')) {
+    window.__errs.push('resource: ' + (t.src || t.href));
+  } else {
+    window.__errs.push(String((e && e.message) || (e && e.error) || 'error'));
+  }
+}, true);
+window.addEventListener('unhandledrejection', function (e) {
+  window.__errs.push('promise: ' + String(e && e.reason));
+});
+</script>
+<style>
+:root{
+  --ink:#e9f0fb;
+  --dim:#9db2cc;
+  --faint:#6b809b;
+  --line:rgba(148,180,222,.16);
+  --cyan:#63d3ff;
+  --ok:#5fe3a6;
+  --bad:#ff8578;
+  --bar-h:38px;
+  --font:"Segoe UI","Microsoft JhengHei","PingFang TC","Noto Sans TC",system-ui,-apple-system,sans-serif;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;background:#07101c;color:var(--ink);font-family:var(--font);-webkit-text-size-adjust:100%}
+body{user-select:none;-webkit-user-select:none;touch-action:manipulation}
+button{font-family:inherit;cursor:pointer;touch-action:manipulation;border:0;background:none;color:inherit;padding:0}
+button:focus-visible{outline:2px solid #9fe6ff;outline-offset:2px}
+canvas#gl{position:fixed;left:0;top:0;display:block;touch-action:none;cursor:grab;outline:none;z-index:0}
+#glow{position:fixed;inset:0;z-index:2;pointer-events:none;
+  background:
+    radial-gradient(120% 92% at 50% 44%, rgba(0,0,0,0) 38%, rgba(3,7,14,.62) 100%),
+    linear-gradient(180deg, rgba(3,7,13,.55) 0%, rgba(0,0,0,0) 24%, rgba(0,0,0,0) 70%, rgba(3,7,13,.72) 100%);
+}
+#grain{position:fixed;inset:0;z-index:3;pointer-events:none;opacity:.045;mix-blend-mode:screen;
+  background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3'/></filter><rect width='160' height='160' filter='url(%23n)' opacity='.7'/></svg>");
+}
+
+/* ---------- 頂部任務列（≤40px） ---------- */
+#bar{
+  position:fixed;top:0;left:0;right:0;height:var(--bar-h);z-index:6;
+  display:flex;align-items:center;gap:9px;padding:0 14px;
+  font-size:12px;line-height:1;white-space:nowrap;pointer-events:none;
+  background:linear-gradient(180deg,rgba(4,9,16,.94) 0%,rgba(4,9,16,.7) 55%,rgba(4,9,16,0) 100%);
+}
+#bar>*{pointer-events:auto}
+.brand{display:flex;align-items:center;gap:7px;font-size:12.5px;font-weight:800;letter-spacing:.02em;color:#dce9fa}
+.brand i{width:9px;height:9px;border-radius:50%;background:radial-gradient(circle at 34% 30%,#fff,#63d3ff 58%,#1a6fa8);box-shadow:0 0 10px rgba(99,211,255,.65)}
+.sep{width:1px;height:15px;background:var(--line)}
+#lvl{font-size:11px;color:var(--dim);letter-spacing:.06em;font-variant-numeric:tabular-nums}
+#goal{font-size:12.5px;color:#a9bcd3}
+#goal b{font-size:17px;font-weight:800;color:#fff;letter-spacing:.01em;margin-left:3px;text-shadow:0 0 18px rgba(150,215,255,.35)}
+#goal i{font-style:normal;font-size:11px;color:#7e94ad;margin-left:5px;letter-spacing:.02em}
+#live{display:flex;align-items:center;gap:7px;font-size:11.5px;color:#c6d8ec;font-variant-numeric:tabular-nums}
+#live .cnt{display:inline-flex;align-items:center;gap:4px}
+#live .cnt i{width:6px;height:6px;border-radius:50%;display:inline-block}
+#live .cnt b{font-weight:700;color:#fff}
+#live .cnt.ok b{color:var(--ok)}
+#live .cnt.over b{color:var(--bad)}
+#live .dotsep{color:#4f6a86}
+#clock{margin-left:auto;font-size:11.5px;color:var(--dim);font-variant-numeric:tabular-nums;letter-spacing:.04em}
+
+/* ---------- 原子托盤：桌面直排 / 平台與矮螢幕橫排 ---------- */
+#tray{
+  position:fixed;z-index:7;left:14px;top:calc(var(--bar-h) + 16px);
+  display:flex;flex-direction:column;gap:10px;
+  padding:11px 9px 10px;border-radius:18px;
+  background:linear-gradient(180deg,rgba(15,26,43,.86),rgba(7,13,23,.9));
+  border:1px solid var(--line);
+  box-shadow:0 20px 60px rgba(0,0,0,.5), inset 0 1px 0 rgba(190,220,255,.08);
+  -webkit-backdrop-filter:blur(14px) saturate(130%);backdrop-filter:blur(14px) saturate(130%);
+}
+.tray-label{font-size:9.5px;letter-spacing:.22em;color:var(--faint);text-align:center;line-height:1.35}
+.atoms{display:flex;flex-direction:column;gap:8px}
+.atom{position:relative;width:50px;height:50px;border-radius:50%;display:grid;place-items:center;
+  font-size:20px;font-weight:800;line-height:1;text-shadow:0 1px 2px rgba(0,0,0,.28);
+  background:radial-gradient(circle at 33% 24%,var(--c0),var(--c1) 54%,var(--c2) 100%);
+  color:var(--fg);
+  box-shadow:0 8px 18px rgba(0,0,0,.45),0 0 20px var(--halo),inset 0 2px 3px rgba(255,255,255,.5),inset 0 -10px 16px rgba(0,0,0,.32);
+  transition:transform .12s ease,filter .18s ease,box-shadow .18s ease;
+}
+.atom::after{content:"+";position:absolute;right:-1px;bottom:-1px;width:16px;height:16px;border-radius:50%;
+  display:grid;place-items:center;font-size:12px;font-weight:700;line-height:1;
+  background:#0d1928;color:#c4e9ff;border:1px solid rgba(110,190,240,.4);box-shadow:0 2px 6px rgba(0,0,0,.45)}
+.atom:hover{transform:translateY(-2px);filter:brightness(1.08)}
+.atom:active{transform:scale(.94);filter:brightness(.96)}
+.atom[data-el="H"]{--c0:#ffffff;--c1:#d6dee9;--c2:#98a7bd;--fg:#16202f;--halo:rgba(185,212,255,.4)}
+.atom[data-el="O"]{--c0:#ffa294;--c1:#cc3a2d;--c2:#7e1a12;--fg:#fff;--halo:rgba(255,108,78,.35)}
+.atom[data-el="C"]{--c0:#939dac;--c1:#474e58;--c2:#20252c;--fg:#fff;--halo:rgba(150,175,205,.26)}
+.atom[data-el="N"]{--c0:#9fbfff;--c1:#2a5fe0;--c2:#14318c;--fg:#fff;--halo:rgba(90,140,255,.36)}
+.acts{display:flex;flex-direction:column;gap:8px;padding-top:10px;border-top:1px solid var(--line)}
+#check{height:46px;min-width:88px;padding:0 16px;border-radius:13px;
+  font-size:14.5px;font-weight:800;letter-spacing:.06em;color:#04131f;
+  background:linear-gradient(180deg,#a9eeff,#59cef7 58%,#37b4e6);
+  box-shadow:0 8px 20px rgba(70,196,240,.3),inset 0 1px 0 rgba(255,255,255,.85);
+  transition:transform .1s ease,filter .15s ease;
+}
+#check:active{transform:translateY(1px) scale(.985)}
+#check:disabled{opacity:.45;filter:saturate(.35)}
+#clear{height:46px;min-width:54px;padding:0 12px;border-radius:13px;font-size:12.5px;color:#a9bed6;
+  border:1px solid rgba(140,180,220,.22);background:rgba(120,170,220,.06);transition:background .15s,color .15s}
+#clear:hover{background:rgba(140,190,240,.12);color:#d6e7f8}
+
+/* ---------- 提示 ---------- */
+#toast{
+  position:fixed;left:50%;bottom:22px;z-index:8;transform:translate(-50%,8px);
+  max-width:min(640px,90vw);padding:8px 15px;border-radius:13px;
+  font-size:12.5px;line-height:1.45;text-align:center;color:#dbe8f7;
+  background:rgba(10,18,31,.94);border:1px solid var(--line);
+  box-shadow:0 12px 34px rgba(0,0,0,.5);
+  opacity:0;pointer-events:none;transition:opacity .2s ease,transform .2s ease;
+}
+#toast.show{opacity:1;transform:translate(-50%,0)}
+#toast.bad{border-color:rgba(255,120,110,.42);color:#ffd9d4;background:rgba(26,12,15,.95)}
+#toast b{color:#fff}
+
+/* ---------- 過關提示 ---------- */
+#pass{position:fixed;inset:0;z-index:15;display:flex;align-items:flex-start;justify-content:center;
+  padding-top:40px;pointer-events:none;opacity:0;transition:opacity .22s ease}
+#pass.on{opacity:1}
+#pass .pill{display:flex;align-items:baseline;gap:10px;padding:7px 18px 8px;border-radius:999px;
+  background:rgba(6,22,19,.93);border:1px solid rgba(95,227,166,.45);
+  box-shadow:0 0 40px rgba(95,227,166,.18), inset 0 1px 0 rgba(200,255,235,.16);
+  -webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);
+}
+#pass .k{font-size:9px;letter-spacing:.22em;color:#7fe5bc}
+#pass .f{font-size:20px;font-weight:800;line-height:1.15;letter-spacing:.01em}
+
+/* ---------- 結算 ---------- */
+#end{position:fixed;inset:0;z-index:20;display:grid;place-items:center;padding:10px;
+  background:radial-gradient(80% 80% at 50% 45%,rgba(8,16,28,.58),rgba(3,7,13,.86));
+  -webkit-backdrop-filter:blur(5px);backdrop-filter:blur(5px);
+}
+#end[hidden]{display:none}
+#end .card{width:min(400px,92vw);padding:16px 20px 18px;border-radius:22px;text-align:center;
+  background:linear-gradient(180deg,rgba(18,30,48,.97),rgba(8,15,27,.98));
+  border:1px solid rgba(120,180,220,.25);
+  box-shadow:0 34px 90px rgba(0,0,0,.65), inset 0 1px 0 rgba(200,230,255,.1);
+}
+#end h2{margin:4px 0 2px;font-size:24px;letter-spacing:.02em}
+#end .stats{display:flex;gap:8px;margin:0 0 14px}
+#end .stat{flex:1;padding:8px 6px;border-radius:12px;background:rgba(120,170,220,.07);border:1px solid var(--line)}
+#end .stat small{display:block;font-size:10px;color:var(--faint);letter-spacing:.08em;margin-bottom:3px}
+#end .stat b{font-size:18px;font-variant-numeric:tabular-nums;letter-spacing:.01em}
+#again{width:100%;height:48px;border-radius:14px;font-size:15.5px;font-weight:800;letter-spacing:.06em;color:#04131f;
+  background:linear-gradient(180deg,#a9eeff,#59cef7 58%,#37b4e6);
+  box-shadow:0 10px 26px rgba(84,205,248,.3),inset 0 1px 0 rgba(255,255,255,.85);
+}
+#again:active{transform:translateY(1px)}
+
+/* ---------- 平台嵌入 / 矮螢幕：托盤改底部橫排，讓開左上 92px ---------- */
+html.compact #tray,
+html.dsh-embed #tray{
+  left:0;right:0;top:auto;bottom:0;
+  flex-direction:row;flex-wrap:nowrap;align-items:center;justify-content:center;
+  gap:8px;padding:6px 8px calc(6px + env(safe-area-inset-bottom));
+  border-radius:0;border:0;
+  background:linear-gradient(0deg,rgba(4,9,16,.96) 0%,rgba(4,9,16,.78) 62%,rgba(4,9,16,0) 100%);
+  box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;
+}
+html.compact .tray-label,
+html.dsh-embed .tray-label{display:none}
+html.compact .atoms,
+html.dsh-embed .atoms{flex-direction:row;gap:6px}
+html.compact .acts,
+html.dsh-embed .acts{flex-direction:row;gap:6px;padding:0 0 0 8px;border-top:0;border-left:1px solid var(--line)}
+html.compact .atom,
+html.dsh-embed .atom{width:46px;height:46px;font-size:19px}
+html.compact #check,
+html.dsh-embed #check{height:46px;min-width:84px;padding:0 14px;font-size:14px}
+html.compact #clear,
+html.dsh-embed #clear{height:46px;width:46px;min-width:46px;padding:0;font-size:12px}
+html.compact #toast,
+html.dsh-embed #toast{bottom:calc(58px + 10px);font-size:12px}
+html.dsh-embed #bar{padding-left:100px;padding-right:12px}
+html.dsh-embed #end .card{padding:12px 16px 14px}
+html.dsh-embed #end h2{font-size:21px;margin:2px 0 1px}
+html.dsh-embed #end .stats{margin-bottom:10px}
+html.dsh-embed #end .stat{padding:6px 4px}
+html.dsh-embed #end .stat b{font-size:16px}
+html.dsh-embed #again{height:46px}
+
+@media (max-width:760px){
+  .brand{display:none}
+  #live{display:none}
+  #bar{padding:0 12px;gap:8px}
+}
+@media (max-height:430px){
+  #end .card{padding:11px 15px 12px}
+  #end h2{font-size:20px}
+  #end .stats{margin-bottom:9px}
+}
+</style>
+</head>
+<body>
+<canvas id="gl" aria-hidden="true"></canvas>
+<div id="glow" aria-hidden="true"></div>
+<div id="grain" aria-hidden="true"></div>
+
+<header id="bar">
+  <span class="brand"><i></i>分子建構器</span>
+  <span class="sep"></span>
+  <span id="lvl">第 1 / 5 關</span>
+  <span id="goal">做出 <b>H₂O</b><i>· 水</i></span>
+  <span id="live"></span>
+  <span id="clock">0:00</span>
+</header>
+
+<div id="tray" role="group" aria-label="原子托盤">
+  <div class="tray-label">原子</div>
+  <div class="atoms">
+    <button class="atom" data-el="H" aria-label="加入氫原子 H" title="氫 H">H</button>
+    <button class="atom" data-el="O" aria-label="加入氧原子 O" title="氧 O">O</button>
+    <button class="atom" data-el="C" aria-label="加入碳原子 C" title="碳 C">C</button>
+    <button class="atom" data-el="N" aria-label="加入氮原子 N" title="氮 N">N</button>
+  </div>
+  <div class="acts">
+    <button id="check" aria-label="檢查目前的分子">檢查</button>
+    <button id="clear" aria-label="清空場景中的原子">清空</button>
+  </div>
+</div>
+
+<div id="toast" role="status" aria-live="polite"></div>
+
+<div id="pass" aria-hidden="true">
+  <div class="pill">
+    <span class="k">完成</span>
+    <span class="f" id="pass-f">H₂O</span>
+  </div>
+</div>
+
+<section id="end" hidden>
+  <div class="card">
+    <h2>全部完成</h2>
+    <div class="stats">
+      <div class="stat"><small>用時</small><b id="end-time">0:00</b></div>
+      <div class="stat"><small>檢查次數</small><b id="end-tries">0</b></div>
+      <div class="stat"><small>完成</small><b>5 / 5</b></div>
+    </div>
+    <button id="again">再玩一次</button>
+  </div>
+</section>
+
+<script src="../../_vendor/three.min.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  var T = window.THREE;
+  var $ = function (id) { return document.getElementById(id); };
+  var toastEl = $('toast');
+
+  if (!T) {
+    if (toastEl) {
+      toastEl.textContent = '3D 引擎載入失敗，請確認 _vendor/three.min.js 存在';
+      toastEl.classList.add('show', 'bad');
+    }
+    return;
+  }
+
+  /* ===================== 化學資料 ===================== */
+  var VAL = { H: 1, O: 2, C: 4, N: 3 };   // 價數，只用來畫單/雙/三鍵
+  var BOND_MAX = 1.2;                     // 中心距 ≤ 1.2 就自動連鍵
+  var EL = {
+    H: { color: 0xdfe6f2, emis: 0x101a2a, r: 0.36, text: '#131c2a', glow: 0xbcd2ff },
+    O: { color: 0xc8352a, emis: 0x2a0805, r: 0.44, text: '#fff5f2', glow: 0xff7c5e },
+    C: { color: 0x3f454e, emis: 0x0a0e14, r: 0.48, text: '#eef3fa', glow: 0x9fb4d0 },
+    N: { color: 0x1f55d8, emis: 0x040c2a, r: 0.44, text: '#f2f6ff', glow: 0x6f9dff }
+  };
+  var LEVELS = [
+    { f: 'H₂O', name: '水',   atoms: { H: 2, O: 1 }, sig: { O: ['H', 'H'], H: ['O'] } },
+    { f: 'CO₂', name: '二氧化碳', atoms: { C: 1, O: 2 }, sig: { C: ['O', 'O'], O: ['C'] } },
+    { f: 'CH₄', name: '甲烷', atoms: { C: 1, H: 4 }, sig: { C: ['H', 'H', 'H', 'H'], H: ['C'] } },
+    { f: 'NH₃', name: '氨',   atoms: { N: 1, H: 3 }, sig: { N: ['H', 'H', 'H'], H: ['N'] } },
+    { f: 'O₂',  name: '氧氣', atoms: { O: 2 }, sig: { O: ['O'] } }
+  ];
+
+  /* ===================== 狀態 ===================== */
+  var atoms = [];
+  var edges = [];
+  var nextId = 1;
+  var level = 0;
+  var completed = 0;
+  var attempts = 0;
+  var state = 'play';                 // play | pass | end
+  var t0 = performance.now();
+  var endMs = 0;
+  var FOV = 44;
+
+  /* ===================== 3D 場景 ===================== */
+  var canvas = $('gl');
+  var renderer;
+  try {
+    renderer = new T.WebGLRenderer({ canvas: canvas, antialias: true, alpha: false, powerPreference: 'high-performance' });
+  } catch (err) {
+    toastEl.textContent = '這個瀏覽器開不了 WebGL，換一個再試';
+    toastEl.classList.add('show', 'bad');
+    return;
+  }
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.outputEncoding = T.sRGBEncoding;
+  renderer.toneMapping = T.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.06;
+
+  var scene = new T.Scene();
+  scene.background = makeSky();
+
+  var camera = new T.PerspectiveCamera(FOV, 1, 0.1, 140);
+
+  scene.add(new T.AmbientLight(0x9db2cc, 0.35));
+  var lamp = new T.PointLight(0xffe4c4, 2.0, 0, 1);
+  lamp.position.set(3.2, 4.8, 5.8);
+  scene.add(lamp);
+
+  /* 材質顏色以 sRGB 定義，轉成 linear 才不會被輸出 gamma 洗淡 */
+  function L(hex) { return new T.Color(hex).convertSRGBToLinear(); }
+
+  /* 用背景漸變做一張環境貼圖，讓球面有反光（沒有就只剩啞光） */
+  try {
+    var envSrc = makeSky();
+    envSrc.mapping = T.EquirectangularReflectionMapping;
+    var pmrem = new T.PMREMGenerator(renderer);
+    pmrem.compileEquirectangularShader();
+    var envRT = pmrem.fromEquirectangular(envSrc);
+    scene.environment = envRT.texture;
+    envSrc.dispose();
+    pmrem.dispose();
+  } catch (e) { /* 沒有環境貼圖也能玩 */ }
+
+  Object.keys(EL).forEach(function (k) {
+    EL[k].col = L(EL[k].color);
+    EL[k].em = L(EL[k].emis);
+    EL[k].glowC = L(EL[k].glow);
+  });
+  var C_BAD = L(0xff4433);
+  var C_DRAG = L(0x2f7fac);
+
+  /* --- 背景：程序化徑向漸變 --- */
+  function makeSky() {
+    var c = document.createElement('canvas');
+    c.width = 1024; c.height = 1024;
+    var g = c.getContext('2d');
+    var grd = g.createRadialGradient(512, 430, 30, 512, 500, 760);
+    grd.addColorStop(0, '#22395a');
+    grd.addColorStop(.36, '#152640');
+    grd.addColorStop(.68, '#0b1626');
+    grd.addColorStop(1, '#04080f');
+    g.fillStyle = grd; g.fillRect(0, 0, 1024, 1024);
+    var warm = g.createRadialGradient(250, 170, 0, 250, 170, 540);
+    warm.addColorStop(0, 'rgba(255,196,130,.12)');
+    warm.addColorStop(1, 'rgba(255,196,130,0)');
+    g.fillStyle = warm; g.fillRect(0, 0, 1024, 1024);
+    var cool = g.createRadialGradient(820, 760, 0, 820, 760, 480);
+    cool.addColorStop(0, 'rgba(90,170,255,.10)');
+    cool.addColorStop(1, 'rgba(90,170,255,0)');
+    g.fillStyle = cool; g.fillRect(0, 0, 1024, 1024);
+    var tex = new T.CanvasTexture(c);
+    tex.encoding = T.sRGBEncoding;
+    return tex;
+  }
+
+  /* --- 共用貼圖 --- */
+  function radialTexture(stops) {
+    var c = document.createElement('canvas');
+    c.width = c.height = 128;
+    var g = c.getContext('2d');
+    var grd = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+    for (var i = 0; i < stops.length; i++) grd.addColorStop(stops[i][0], stops[i][1]);
+    g.fillStyle = grd; g.fillRect(0, 0, 128, 128);
+    var tex = new T.CanvasTexture(c);
+    tex.encoding = T.sRGBEncoding;
+    return tex;
+  }
+  var glowTex = radialTexture([[0, 'rgba(255,255,255,0)'], [.42, 'rgba(255,255,255,0)'], [.62, 'rgba(255,255,255,.45)'], [.82, 'rgba(255,255,255,.12)'], [1, 'rgba(255,255,255,0)']]);
+  var sparkTex = radialTexture([[0, 'rgba(255,255,255,1)'], [.45, 'rgba(255,255,255,.35)'], [1, 'rgba(255,255,255,0)']]);
+  var badTex = radialTexture([[0, 'rgba(255,255,255,0)'], [.56, 'rgba(255,255,255,0)'], [.63, 'rgba(255,255,255,.95)'], [.74, 'rgba(255,255,255,0)'], [1, 'rgba(255,255,255,0)']]);
+
+  function symbolTexture(sym) {
+    var c = document.createElement('canvas');
+    c.width = c.height = 128;
+    var g = c.getContext('2d');
+    g.font = '800 80px "Segoe UI","Microsoft JhengHei",system-ui,sans-serif';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.lineJoin = 'round';
+    g.strokeStyle = sym === 'H' ? 'rgba(255,255,255,.55)' : 'rgba(0,0,0,.38)';
+    g.lineWidth = 4;
+    g.strokeText(sym, 64, 68);
+    g.fillStyle = EL[sym].text;
+    g.fillText(sym, 64, 68);
+    var tex = new T.CanvasTexture(c);
+    tex.encoding = T.sRGBEncoding;
+    tex.anisotropy = 4;
+    return tex;
+  }
+
+  var sphereGeo = new T.SphereGeometry(1, 40, 28);
+  var glowMats = {}, labelMats = {};
+  function glowMat(sym) {
+    if (!glowMats[sym]) {
+      glowMats[sym] = new T.SpriteMaterial({
+        map: glowTex, color: EL[sym].glowC, transparent: true, opacity: .36,
+        depthWrite: false, blending: T.AdditiveBlending
+      });
+    }
+    return glowMats[sym];
+  }
+  function labelMat(sym) {
+    if (!labelMats[sym]) {
+      labelMats[sym] = new T.SpriteMaterial({
+        map: symbolTexture(sym), transparent: true, depthTest: false, depthWrite: false
+      });
+    }
+    return labelMats[sym];
+  }
+
+  /* --- 平台光暈 --- */
+  var platform = new T.Mesh(
+    new T.CircleGeometry(4.8, 72),
+    new T.MeshBasicMaterial({ map: glowTex, color: L(0x4f93cf), transparent: true, opacity: .38, depthWrite: false, blending: T.AdditiveBlending })
+  );
+  platform.position.z = -0.9;
+  scene.add(platform);
+
+  var ringMat = new T.MeshBasicMaterial({ color: L(0x4c86b6), transparent: true, opacity: .32, depthWrite: false, side: T.DoubleSide });
+  var ring1 = new T.Mesh(new T.RingGeometry(3.35, 3.38, 128), ringMat);
+  ring1.position.z = -0.85;
+  scene.add(ring1);
+  var ring2 = new T.Mesh(new T.RingGeometry(2.15, 2.17, 128), ringMat);
+  ring2.position.z = -0.85;
+  ring2.material = ringMat.clone();
+  ring2.material.opacity = .16;
+  scene.add(ring2);
+
+  /* --- 淡淡的工作台格線，給空間一點尺度 --- */
+  var gridTex = (function () {
+    var c = document.createElement('canvas');
+    c.width = c.height = 512;
+    var g = c.getContext('2d');
+    g.strokeStyle = 'rgba(205,235,255,.95)';
+    g.lineWidth = 2;
+    for (var i = 0; i <= 8; i++) {
+      var p = i * 64;
+      g.beginPath(); g.moveTo(p, 0); g.lineTo(p, 512); g.stroke();
+      g.beginPath(); g.moveTo(0, p); g.lineTo(512, p); g.stroke();
+    }
+    g.globalCompositeOperation = 'destination-in';
+    var rg = g.createRadialGradient(256, 256, 24, 256, 256, 252);
+    rg.addColorStop(0, 'rgba(0,0,0,.85)');
+    rg.addColorStop(.45, 'rgba(0,0,0,.45)');
+    rg.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = rg;
+    g.fillRect(0, 0, 512, 512);
+    var t = new T.CanvasTexture(c);
+    t.encoding = T.sRGBEncoding;
+    return t;
+  })();
+  var grid = new T.Mesh(
+    new T.PlaneGeometry(10, 10),
+    new T.MeshBasicMaterial({ map: gridTex, color: L(0x9fc8ee), transparent: true, opacity: .14, depthWrite: false })
+  );
+  grid.position.z = -1.2;
+  scene.add(grid);
+
+  /* --- 微塵 --- */
+  var dustGeo = new T.BufferGeometry();
+  var dustPos = new Float32Array(140 * 3);
+  for (var di = 0; di < 140; di++) {
+    dustPos[di * 3] = (Math.random() * 2 - 1) * 9;
+    dustPos[di * 3 + 1] = (Math.random() * 2 - 1) * 5;
+    dustPos[di * 3 + 2] = (Math.random() * 2 - 1) * 4 - 1;
+  }
+  dustGeo.setAttribute('position', new T.BufferAttribute(dustPos, 3));
+  var dust = new T.Points(dustGeo, new T.PointsMaterial({
+    color: L(0xa9ceff), size: .032, transparent: true, opacity: .55,
+    depthWrite: false, blending: T.AdditiveBlending, sizeAttenuation: true
+  }));
+  scene.add(dust);
+
+  /* --- 相機球座標 --- */
+  var camT = { theta: -0.12, phi: 1.0, zoom: 1 };
+  var cam = { theta: -0.12, phi: 1.0, zoom: 1 };
+  var UP = new T.Vector3(0, 1, 0);
+
+  function baseDist() {
+    var a = window.innerWidth / Math.max(1, window.innerHeight);
+    var d = 6.2;
+    if (a < 1.02) d = 6.2 * Math.pow(1.02 / Math.max(a, 0.42), 0.85);
+    return Math.min(d, 15);
+  }
+  function bounds() {
+    var d = baseDist();
+    var vh = 2 * d * Math.tan(FOV * Math.PI / 360);
+    var vw = vh * (window.innerWidth / Math.max(1, window.innerHeight));
+    return {
+      x: Math.min(4.2, Math.max(1.4, vw / 2 - 1.0)),
+      y: Math.min(1.9, Math.max(1.0, vh / 2 - 1.3))
+    };
+  }
+  function cameraFrame() {
+    cam.theta += (camT.theta - cam.theta) * 0.16;
+    cam.phi += (camT.phi - cam.phi) * 0.16;
+    cam.zoom += (camT.zoom - cam.zoom) * 0.16;
+    var d = baseDist() * cam.zoom;
+    var sp = Math.sin(cam.phi);
+    camera.position.set(
+      d * sp * Math.sin(cam.theta),
+      d * Math.cos(cam.phi),
+      d * sp * Math.cos(cam.theta)
+    );
+    camera.lookAt(0, 0, 0);
+  }
+
+  /* ===================== 原子 ===================== */
+  function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
+  function easeOut(t) { return 1 - Math.pow(1 - t, 3); }
+
+  function freeSpot() {
+    var b = bounds();
+    var best = null, bestScore = Infinity;
+    for (var gx = -3; gx <= 3; gx++) {
+      for (var gy = -2; gy <= 2; gy++) {
+        var x = gx * 1.4, y = gy * 1.3;
+        if (Math.abs(x) > b.x || Math.abs(y) > b.y) continue;
+        var ok = true;
+        for (var i = 0; i < atoms.length; i++) {
+          if (atoms[i].dying) continue;
+          var p = atoms[i].group.position;
+          if (Math.hypot(p.x - x, p.y - y) < 1.28) { ok = false; break; }
+        }
+        if (!ok) continue;
+        var score = x * x + y * y;
+        if (score < bestScore) { bestScore = score; best = { x: x, y: y }; }
+      }
+    }
+    if (best) return best;
+    return { x: (Math.random() * 2 - 1) * b.x * .8, y: (Math.random() * 2 - 1) * b.y * .8 };
+  }
+
+  function addAtom(sym) {
+    if (state !== 'play') return;
+    if (atoms.filter(function (a) { return !a.dying; }).length > 17) return;
+    var def = EL[sym];
+    var spot = freeSpot();
+    var group = new T.Group();
+    group.position.set(spot.x, spot.y, 0);
+
+    var mat = new T.MeshStandardMaterial({
+      color: def.col, roughness: .35, metalness: .1,
+      emissive: def.em, emissiveIntensity: 1, envMapIntensity: .7
+    });
+    var sphere = new T.Mesh(sphereGeo, mat);
+    sphere.scale.setScalar(def.r);
+    group.add(sphere);
+
+    var glow = new T.Sprite(glowMat(sym));
+    glow.scale.setScalar(def.r * 3.2);
+    glow.renderOrder = 2;
+    group.add(glow);
+
+    var label = new T.Sprite(labelMat(sym));
+    label.scale.setScalar(def.r * 1.24);
+    label.renderOrder = 30;
+    group.add(label);
+
+    scene.add(group);
+    var atom = {
+      id: nextId++, el: sym, group: group, sphere: sphere, mat: mat,
+      born: performance.now(), dying: 0, badUntil: 0, dragging: false
+    };
+    sphere.userData.atom = atom;
+    atoms.push(atom);
+    updateLive();
+  }
+
+  function removeAtom(a) {
+    if (!a || a.dying) return;
+    a.dying = performance.now();
+    a.dragging = false;
+    if (dragging && dragging.atom === a) dragging = null;
+    updateLive();
+  }
+
+  function clearAtoms() {
+    for (var i = 0; i < atoms.length; i++) {
+      if (!atoms[i].dying) atoms[i].dying = performance.now();
+    }
+    dragging = null;
+    updateLive();
+  }
+
+  function updateAtoms(now) {
+    var dead = [];
+    for (var i = 0; i < atoms.length; i++) {
+      var a = atoms[i], g = a.group;
+      if (a.dying) {
+        var k = 1 - (now - a.dying) / 220;
+        if (k <= 0) { dead.push(a); continue; }
+        g.scale.setScalar(Math.max(.001, k));
+        continue;
+      }
+      var s = 1;
+      if (a.born) {
+        var t = (now - a.born) / 260;
+        if (t < 1) s = .2 + .8 * easeOut(t); else a.born = 0;
+      }
+      if (a.dragging) s *= 1.07;
+      g.scale.setScalar(s);
+
+      if (a.badUntil && now < a.badUntil) {
+        if (!a.badSprite) {
+          a.badSprite = new T.Sprite(new T.SpriteMaterial({
+            map: badTex, color: L(0xff5c4d), transparent: true,
+            depthWrite: false, depthTest: false, blending: T.AdditiveBlending
+          }));
+          a.badSprite.renderOrder = 25;
+          a.group.add(a.badSprite);
+        }
+        a.badSprite.visible = true;
+        var pulse = 0.5 + 0.5 * Math.sin(now * 0.012);
+        a.badSprite.scale.setScalar(EL[a.el].r * (3.1 + pulse * 0.35));
+        a.badSprite.material.opacity = 0.3 + 0.4 * pulse;
+        a.mat.emissive.copy(C_BAD);
+        a.mat.emissiveIntensity = 0.16;
+      } else if (a.dragging) {
+        if (a.badSprite) a.badSprite.visible = false;
+        a.mat.emissive.copy(C_DRAG);
+        a.mat.emissiveIntensity = .55;
+      } else {
+        if (a.badSprite) a.badSprite.visible = false;
+        a.mat.emissive.copy(EL[a.el].em);
+        a.mat.emissiveIntensity = 1;
+      }
+    }
+    if (dead.length) {
+      for (var j = 0; j < dead.length; j++) {
+        scene.remove(dead[j].group);
+        dead[j].mat.dispose();
+        if (dead[j].badSprite) dead[j].badSprite.material.dispose();
+      }
+      atoms = atoms.filter(function (a) { return dead.indexOf(a) < 0; });
+    }
+  }
+
+  /* ===================== 化學鍵 ===================== */
+  var bondGeo = new T.CylinderGeometry(1, 1, 1, 16, 1, false);
+  var bondMat = new T.MeshStandardMaterial({
+    color: L(0xa8bccf), roughness: .3, metalness: .45,
+    emissive: L(0x0a1526), emissiveIntensity: 1, envMapIntensity: 1
+  });
+  var bondPool = [];
+  var tmpA = new T.Vector3(), tmpB = new T.Vector3(), tmpDir = new T.Vector3(),
+      tmpMid = new T.Vector3(), tmpPerp = new T.Vector3();
+
+  function bondMesh() {
+    var m = new T.Mesh(bondGeo, bondMat);
+    m.frustumCulled = false;
+    scene.add(m);
+    bondPool.push(m);
+    return m;
+  }
+
+  function computeEdges() {
+    var list = [];
+    for (var i = 0; i < atoms.length; i++) {
+      if (atoms[i].dying) continue;
+      for (var j = i + 1; j < atoms.length; j++) {
+        if (atoms[j].dying) continue;
+        var a = atoms[i].group.position, b = atoms[j].group.position;
+        var dx = a.x - b.x, dy = a.y - b.y, dz = a.z - b.z;
+        var d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        if (d <= BOND_MAX) list.push({ i: i, j: j, d: d, order: 1 });
+      }
+    }
+    var need = atoms.map(function (a) { return VAL[a.el] || 1; });
+    for (var pass = 0; pass < 3; pass++) {
+      var used = new Array(atoms.length);
+      for (var q = 0; q < used.length; q++) used[q] = 0;
+      for (var k = 0; k < list.length; k++) {
+        used[list[k].i] += list[k].order;
+        used[list[k].j] += list[k].order;
+      }
+      var changed = false;
+      for (k = 0; k < list.length; k++) {
+        var e = list[k];
+        if (e.order < 3 && used[e.i] < need[e.i] && used[e.j] < need[e.j]) {
+          e.order++;
+          used[e.i]++; used[e.j]++;
+          changed = true;
+        }
+      }
+      if (!changed) break;
+    }
+    edges = list;
+  }
+
+  function drawBonds() {
+    var k = 0;
+    for (var i = 0; i < edges.length; i++) {
+      var e = edges[i];
+      var a = atoms[e.i].group.position, b = atoms[e.j].group.position;
+      tmpDir.subVectors(b, a);
+      var len = tmpDir.length();
+      if (len < 0.001) continue;
+      tmpDir.multiplyScalar(1 / len);
+      tmpMid.addVectors(a, b).multiplyScalar(.5);
+      tmpPerp.set(-tmpDir.y, tmpDir.x, 0);
+      if (tmpPerp.lengthSq() < 1e-6) tmpPerp.set(1, 0, 0); else tmpPerp.normalize();
+      var offs = e.order === 1 ? [0] : (e.order === 2 ? [-0.115, 0.115] : [-0.17, 0, 0.17]);
+      for (var o = 0; o < offs.length; o++) {
+        var m = bondPool[k] || bondMesh();
+        k++;
+        m.visible = true;
+        m.position.copy(tmpMid).addScaledVector(tmpPerp, offs[o]);
+        m.quaternion.setFromUnitVectors(UP, tmpDir);
+        m.scale.set(0.06, len, 0.06);
+      }
+    }
+    for (; k < bondPool.length; k++) bondPool[k].visible = false;
+  }
+
+  /* --- 新鍵的小閃光 --- */
+  var sparks = [];
+  var seenBonds = {};
+  function spawnSpark(x, y) {
+    if (sparks.length > 22) return;
+    var mat = new T.SpriteMaterial({
+      map: sparkTex, color: L(0xa9e6ff), transparent: true, opacity: .9,
+      depthWrite: false, blending: T.AdditiveBlending
+    });
+    var s = new T.Sprite(mat);
+    s.position.set(x, y, 0.06);
+    s.scale.setScalar(0.4);
+    scene.add(s);
+    sparks.push({ s: s, born: performance.now() });
+  }
+  function noteNewBonds(now) {
+    for (var i = 0; i < edges.length; i++) {
+      var e = edges[i];
+      var key = atoms[e.i].id + '-' + atoms[e.j].id;
+      var last = seenBonds[key] || 0;
+      if (now - last > 700) {
+        var a = atoms[e.i].group.position, b = atoms[e.j].group.position;
+        spawnSpark((a.x + b.x) / 2, (a.y + b.y) / 2);
+      }
+      seenBonds[key] = now;
+    }
+  }
+  function updateSparks(now) {
+    for (var i = sparks.length - 1; i >= 0; i--) {
+      var t = (now - sparks[i].born) / 420;
+      if (t >= 1) {
+        scene.remove(sparks[i].s);
+        sparks[i].s.material.dispose();
+        sparks.splice(i, 1);
+        continue;
+      }
+      var s = sparks[i].s;
+      s.scale.setScalar(0.35 + t * 1.5);
+      s.material.opacity = .85 * (1 - t);
+    }
+  }
+
+  /* ===================== 互動 ===================== */
+  var raycaster = new T.Raycaster();
+  var ndc = new T.Vector2();
+  var plane = new T.Plane(new T.Vector3(0, 0, 1), 0);
+  var hitPt = new T.Vector3();
+  var pointers = new Map();
+  var dragging = null, orbit = null, pinch = null;
+  var lastTap = { atom: null, t: 0 };
+
+  function rect() { return canvas.getBoundingClientRect(); }
+  function toNdc(cx, cy) {
+    var r = rect();
+    ndc.x = ((cx - r.left) / r.width) * 2 - 1;
+    ndc.y = -((cy - r.top) / r.height) * 2 + 1;
+    return ndc;
+  }
+  function project(v) {
+    var p = v.clone().project(camera);
+    var r = rect();
+    return { x: r.left + (p.x * .5 + .5) * r.width, y: r.top + (-p.y * .5 + .5) * r.height };
+  }
+  function pick(cx, cy) {
+    toNdc(cx, cy);
+    raycaster.setFromCamera(ndc, camera);
+    var meshes = [];
+    for (var i = 0; i < atoms.length; i++) if (!atoms[i].dying) meshes.push(atoms[i].sphere);
+    var hits = raycaster.intersectObjects(meshes, false);
+    if (hits.length) return hits[0].object.userData.atom;
+    var best = null, bestD = 26;
+    for (i = 0; i < atoms.length; i++) {
+      if (atoms[i].dying) continue;
+      var p = project(atoms[i].group.position);
+      var d = Math.hypot(p.x - cx, p.y - cy);
+      if (d < bestD) { bestD = d; best = atoms[i]; }
+    }
+    return best;
+  }
+  function worldAt(cx, cy) {
+    toNdc(cx, cy);
+    raycaster.setFromCamera(ndc, camera);
+    if (!raycaster.ray.intersectPlane(plane, hitPt)) return null;
+    return hitPt;
+  }
+
+  function onDown(e) {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, type: e.pointerType });
+    if (state !== 'play') return;
+    if (pointers.size === 2) { startPinch(); return; }
+    if (pointers.size > 2) return;
+    var hit = pick(e.clientX, e.clientY);
+    if (hit) {
+      var w = worldAt(e.clientX, e.clientY);
+      if (!w) return;
+      dragging = {
+        atom: hit,
+        dx: hit.group.position.x - w.x,
+        dy: hit.group.position.y - w.y,
+        moved: false,
+        startX: e.clientX, startY: e.clientY
+      };
+      hit.dragging = true;
+      canvas.style.cursor = 'grabbing';
+      e.preventDefault();
+    } else {
+      orbit = { x: e.clientX, y: e.clientY };
+    }
+  }
+
+  function startPinch() {
+    if (dragging) { dragging.atom.dragging = false; dragging = null; }
+    orbit = null;
+    var pts = [];
+    pointers.forEach(function (p) { pts.push(p); });
+    if (pts.length < 2) return;
+    pinch = { d: Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y), zoom: camT.zoom };
+  }
+
+  function onMove(e) {
+    var p = pointers.get(e.pointerId);
+    if (p) { p.x = e.clientX; p.y = e.clientY; }
+    if (pinch) {
+      var pts = [];
+      pointers.forEach(function (q) { pts.push(q); });
+      if (pts.length >= 2) {
+        var d = Math.max(20, Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y));
+        camT.zoom = clamp(pinch.zoom * (pinch.d / d), 0.7, 1.9);
+      }
+      return;
+    }
+    if (orbit) {
+      var dx = e.clientX - orbit.x, dy = e.clientY - orbit.y;
+      orbit.x = e.clientX; orbit.y = e.clientY;
+      camT.theta -= dx * 0.0062;
+      camT.phi = clamp(camT.phi - dy * 0.0055, 0.55, 1.34);
+      return;
+    }
+    if (dragging) {
+      var w = worldAt(e.clientX, e.clientY);
+      if (!w) return;
+      var b = bounds();
+      var nx = clamp(w.x + dragging.dx, -b.x, b.x);
+      var ny = clamp(w.y + dragging.dy, -b.y, b.y);
+      var pos = dragging.atom.group.position;
+      if (Math.abs(nx - pos.x) + Math.abs(ny - pos.y) > 0.004) dragging.moved = true;
+      pos.x = nx; pos.y = ny;
+    }
+  }
+
+  function onUp(e) {
+    pointers.delete(e.pointerId);
+    if (pinch && pointers.size < 2) pinch = null;
+    if (dragging) {
+      var a = dragging.atom, moved = dragging.moved;
+      a.dragging = false;
+      dragging = null;
+      canvas.style.cursor = 'grab';
+      if (!moved) handleTap(a);
+    }
+    if (orbit) orbit = null;
+    if (pointers.size === 0) { orbit = null; dragging = null; pinch = null; }
+  }
+
+  function handleTap(a) {
+    var now = performance.now();
+    if (lastTap.atom === a && now - lastTap.t < 340) {
+      removeAtom(a);
+      lastTap = { atom: null, t: 0 };
+    } else {
+      lastTap = { atom: a, t: now };
+    }
+  }
+
+  function onWheel(e) {
+    e.preventDefault();
+    camT.zoom = clamp(camT.zoom * Math.exp(-e.deltaY * 0.0012), 0.7, 1.9);
+  }
+
+  function onKey(e) {
+    if (state !== 'play') return;
+    var k = (e.key || '').toUpperCase();
+    if (k === 'H' || k === 'O' || k === 'C' || k === 'N') { addAtom(k); return; }
+    if (e.key === 'Enter') check();
+  }
+
+  /* ===================== 任務 / 檢查 ===================== */
+  function countsNow() {
+    var c = {};
+    for (var i = 0; i < atoms.length; i++) {
+      if (atoms[i].dying) continue;
+      c[atoms[i].el] = (c[atoms[i].el] || 0) + 1;
+    }
+    return c;
+  }
+
+  function hexColor(n) { return '#' + ('000000' + n.toString(16)).slice(-6); }
+
+  function updateLive() {
+    var lv = LEVELS[level];
+    var c = countsNow();
+    var html = [];
+    Object.keys(lv.atoms).forEach(function (sym) {
+      var need = lv.atoms[sym], have = c[sym] || 0;
+      var cls = have === need ? ' ok' : (have > need ? ' over' : '');
+      html.push('<span class="cnt' + cls + '"><i style="background:' + hexColor(EL[sym].color) + '"></i>' +
+        sym + ' <b>' + have + '/' + need + '</b></span>');
+    });
+    $('live').innerHTML = html.join('<span class="dotsep">·</span>');
+  }
+
+  function neighborSyms(idx) {
+    var out = [];
+    for (var i = 0; i < edges.length; i++) {
+      var e = edges[i];
+      if (e.i === idx) out.push(atoms[e.j].el);
+      else if (e.j === idx) out.push(atoms[e.i].el);
+    }
+    return out;
+  }
+  function degrees(idx) { return neighborSyms(idx).length; }
+
+  function fmtCounts(arr) {
+    if (!arr.length) return '沒有連鍵';
+    var order = [], c = {};
+    arr.forEach(function (s) {
+      if (c[s] === undefined) { c[s] = 0; order.push(s); }
+      c[s]++;
+    });
+    return order.map(function (s) { return c[s] + ' 顆 ' + s; }).join('、');
+  }
+
+  function topologyError(lv) {
+    var want = [], have = [], map = {};
+    Object.keys(lv.atoms).forEach(function (sym) {
+      var s = lv.sig[sym].slice().sort().join(',');
+      for (var i = 0; i < lv.atoms[sym]; i++) want.push(sym + '>' + s);
+    });
+    want.sort();
+    for (var idx = 0; idx < atoms.length; idx++) {
+      if (atoms[idx].dying) continue;
+      var nb = neighborSyms(idx).sort().join(',');
+      var key = atoms[idx].el + '>' + nb;
+      have.push(key);
+      (map[key] = map[key] || []).push(atoms[idx]);
+    }
+    have.sort();
+    for (var i = 0; i < have.length; i++) {
+      if (have[i] !== want[i]) {
+        var parts = have[i].split('>');
+        var sym = parts[0];
+        var act = parts[1] ? parts[1].split(',') : [];
+        var exp = lv.sig[sym] ? lv.sig[sym].slice().sort() : [];
+        return {
+          msg: '接法不對：' + sym + ' 應接 ' + fmtCounts(exp) + '，現在接了 ' + fmtCounts(act),
+          atoms: map[have[i]] || []
+        };
+      }
+    }
+    return null;
+  }
+
+  function toast(msg, bad, ms) {
+    toastEl.innerHTML = msg;
+    toastEl.classList.toggle('bad', !!bad);
+    toastEl.classList.add('show');
+    clearTimeout(toast._t);
+    toast._t = setTimeout(function () { toastEl.classList.remove('show'); }, ms || 3600);
+  }
+  function hideToast() {
+    clearTimeout(toast._t);
+    toastEl.classList.remove('show');
+  }
+  function shakeCheck() {
+    var b = $('check');
+    b.classList.remove('shake');
+    void b.offsetWidth;
+    b.style.transform = 'translateX(0)';
+    var n = 0;
+    var t = setInterval(function () {
+      n++;
+      b.style.transform = n > 4 ? '' : 'translateX(' + (n % 2 ? -4 : 4) + 'px)';
+      if (n > 4) clearInterval(t);
+    }, 55);
+  }
+
+  function fail(msg, list) {
+    toast(msg, true, 4600);
+    var now = performance.now();
+    (list || []).forEach(function (a) { a.badUntil = now + 1900; });
+    shakeCheck();
+  }
+
+  function postScore(n) {
+    try {
+      if (window.parent && window.parent !== window) {
+        window.parent.postMessage({ type: 'game-score', score: n }, location.origin);
+      }
+    } catch (err) { /* ignore */ }
+  }
+
+  function check() {
+    if (state !== 'play') return;
+    computeEdges();
+    attempts++;
+
+    var alive = atoms.filter(function (a) { return !a.dying; });
+    if (!alive.length) {
+      fail('場景裡還沒有原子，先從托盤取一顆放進來', []);
+      return;
+    }
+
+    var lv = LEVELS[level];
+    var c = countsNow();
+    var msgs = [], extra = [];
+
+    Object.keys(lv.atoms).forEach(function (sym) {
+      var need = lv.atoms[sym], have = c[sym] || 0;
+      if (have < need) msgs.push(sym + ' 少了 ' + (need - have) + ' 顆');
+      else if (have > need) {
+        msgs.push(sym + ' 多了 ' + (have - need) + ' 顆');
+        alive.forEach(function (a) { if (a.el === sym) extra.push(a); });
+      }
+    });
+    Object.keys(c).forEach(function (sym) {
+      if (lv.atoms[sym] === undefined) {
+        msgs.push(sym + ' 多了 ' + c[sym] + ' 顆');
+        alive.forEach(function (a) { if (a.el === sym) extra.push(a); });
+      }
+    });
+    if (msgs.length) {
+      fail('原子數量不對：' + msgs.join('、'), extra);
+      return;
+    }
+
+    var lone = [];
+    for (var i = 0; i < atoms.length; i++) {
+      if (atoms[i].dying) continue;
+      if (degrees(i) === 0) lone.push(atoms[i]);
+    }
+    if (lone.length) {
+      fail('有 ' + lone.length + ' 顆原子沒有連鍵，把它們拉近一點', lone);
+      return;
+    }
+
+    var err = topologyError(lv);
+    if (err) {
+      fail(err.msg, err.atoms);
+      return;
+    }
+
+    succeed();
+  }
+
+  function succeed() {
+    state = 'pass';
+    completed++;
+    postScore(completed);
+    hideToast();
+    $('pass-f').textContent = LEVELS[level].f;
+    $('pass').classList.add('on');
+    $('check').disabled = true;
+
+    setTimeout(function () {
+      $('pass').classList.remove('on');
+      $('check').disabled = false;
+      if (completed >= LEVELS.length) {
+        endGame();
+      } else {
+        level++;
+        setLevel(level);
+      }
+    }, 1650);
+  }
+
+  function endGame() {
+    state = 'end';
+    endMs = performance.now() - t0;
+    $('end-time').textContent = fmtTime(endMs);
+    $('end-tries').textContent = String(attempts);
+    $('end').hidden = false;
+  }
+
+  function setLevel(i) {
+    state = 'play';
+    level = i;
+    var lv = LEVELS[i];
+    $('lvl').textContent = '第 ' + (i + 1) + ' / ' + LEVELS.length + ' 關';
+    $('goal').innerHTML = '做出 <b>' + lv.f + '</b><i>· ' + lv.name + '</i>';
+    clearAtoms();
+    seenBonds = {};
+    updateLive();
+    hideToast();
+  }
+
+  function restart() {
+    $('end').hidden = true;
+    completed = 0;
+    attempts = 0;
+    level = 0;
+    endMs = 0;
+    t0 = performance.now();
+    setLevel(0);
+    toast('先取原子放進場景，靠近就會自動連鍵', false, 3200);
+  }
+
+  function fmtTime(ms) {
+    var s = Math.max(0, Math.round(ms / 1000));
+    var m = Math.floor(s / 60);
+    var r = s % 60;
+    return m + ':' + (r < 10 ? '0' : '') + r;
+  }
+  var lastClock = -1;
+  function updateClock() {
+    var ms = state === 'end' ? endMs : (performance.now() - t0);
+    var s = Math.floor(ms / 1000);
+    if (s === lastClock) return;
+    lastClock = s;
+    $('clock').textContent = fmtTime(ms);
+  }
+
+  /* ===================== 尺寸 / 啟動 ===================== */
+  function resize() {
+    var w = Math.max(280, Math.round(window.innerWidth));
+    var h = Math.max(220, Math.round(window.innerHeight));
+    renderer.setSize(w, h, false);
+    canvas.style.width = w + 'px';
+    canvas.style.height = h + 'px';
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    document.documentElement.classList.toggle('compact', h < 560 || w < 760);
+    var b = bounds();
+    for (var i = 0; i < atoms.length; i++) {
+      if (atoms[i].dying) continue;
+      var p = atoms[i].group.position;
+      p.x = clamp(p.x, -b.x, b.x);
+      p.y = clamp(p.y, -b.y, b.y);
+    }
+  }
+
+  function bind() {
+    var btns = document.querySelectorAll('.atom');
+    for (var i = 0; i < btns.length; i++) {
+      (function (b) {
+        b.addEventListener('click', function () {
+          if (state !== 'play') return;
+          addAtom(b.getAttribute('data-el'));
+        });
+      })(btns[i]);
+    }
+    $('check').addEventListener('click', check);
+    $('clear').addEventListener('click', function () {
+      if (state !== 'play') return;
+      clearAtoms();
+      updateLive();
+      toast('已清空，重新排一次', false, 1500);
+    });
+    $('again').addEventListener('click', restart);
+
+    window.addEventListener('resize', resize);
+    window.addEventListener('orientationchange', function () { setTimeout(resize, 180); });
+    canvas.addEventListener('pointerdown', onDown);
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+    canvas.addEventListener('wheel', onWheel, { passive: false });
+    canvas.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+    window.addEventListener('blur', function () {
+      pointers.clear(); dragging = null; orbit = null; pinch = null;
+    });
+    document.addEventListener('keydown', onKey);
+  }
+
+  function loop() {
+    requestAnimationFrame(loop);
+    var now = performance.now();
+    cameraFrame();
+    updateAtoms(now);
+    computeEdges();
+    noteNewBonds(now);
+    drawBonds();
+    updateSparks(now);
+    platform.rotation.z = 0.00003 * now;
+    dust.rotation.y = 0.000012 * now;
+    updateClock();
+    renderer.render(scene, camera);
+  }
+
+  /* 驗收用的唯讀探針（不影響遊戲） */
+  window.__dbg = function () {
+    return {
+      level: level + 1,
+      formula: LEVELS[level].f,
+      state: state,
+      completed: completed,
+      attempts: attempts,
+      atoms: atoms.filter(function (a) { return !a.dying; }).map(function (a, i) {
+        var p = project(a.group.position);
+        return { i: i, el: a.el, x: +a.group.position.x.toFixed(2), y: +a.group.position.y.toFixed(2), sx: Math.round(p.x), sy: Math.round(p.y) };
+      }),
+      bonds: edges.map(function (e) { return [e.i, e.j, e.order]; })
+    };
+  };
+  window.__proj = function (x, y) {
+    var p = project(new T.Vector3(x, y, 0));
+    return { x: Math.round(p.x), y: Math.round(p.y) };
+  };
+  window.__bounds = bounds;
+
+  resize();
+  setLevel(0);
+  bind();
+  requestAnimationFrame(loop);
+
+  setTimeout(function () {
+    toast('拖曳原子靠近就會連鍵 · 拖曳空白處旋轉 · 雙擊原子可刪除', false, 5200);
+  }, 700);
+})();
+</script>
+</body>
+</html>

@@ -79,6 +79,16 @@ const GAMES = [
     entry: "games/chemistry/cauldron/index.html",
   },
   {
+    id: "chem-molecule",
+    category: "chemistry",
+    title: "分子建構器",
+    level: "middle",
+    blurb: "拖曳 H、O、C、N 原子拼出 H₂O、CO₂、CH₄、NH₃、O₂，靠近就自動連鍵。",
+    maxScore: 5,
+    icon: "assets/games/chem-molecule.png?v=1",
+    entry: "games/chemistry/molecule/index.html",
+  },
+  {
     id: "chem-balance",
     category: "chemistry",
     title: "方程式配平",
