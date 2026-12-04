@@ -209,6 +209,16 @@ const GAMES = [
     entry: "games/science/space-garden/index.html",
   },
   {
+    id: "sci-cell",
+    category: "biology",
+    title: "細胞 3D 剖面",
+    level: "middle",
+    blurb: "拖曳旋轉、拉開剖切，點選胞器認識功能，完成 6 題任務。",
+    maxScore: 6,
+    icon: "assets/games/sci-cell.png?v=1",
+    entry: "games/science/cell/index.html",
+  },
+  {
     id: "sci-strong",
     category: "science",
     title: "誰是大力士",
