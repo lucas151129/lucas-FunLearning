@@ -159,6 +159,16 @@ const GAMES = [
     entry: "games/math/forge/index.html",
   },
   {
+    id: "sci-periodic3d",
+    category: "science",
+    title: "元素立方",
+    level: "middle",
+    blurb: "3D 週期表：拖曳旋轉、點元素看數據，十題找出指定元素。",
+    maxScore: 10,
+    icon: "assets/games/sci-periodic3d.png?v=1",
+    entry: "games/science/periodic3d/index.html",
+  },
+  {
     id: "sci-starforge",
     category: "science",
     title: "星際工坊",
