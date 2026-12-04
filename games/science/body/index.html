@@ -1,0 +1,861 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>人體器官模擬器</title>
+<style>
+  :root{
+    --ink:#eaf1ff; --dim:#8f9fbd; --line:rgba(130,170,230,.16);
+    --warm:#ffb27a; --cool:#7fd8ff; --ok:#5ee0a0; --bad:#ff6b8a; --gold:#ffd257;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;overflow:hidden;background:#04070e;color:var(--ink);
+    font-family:-apple-system,'Segoe UI','Microsoft JhengHei','PingFang TC',system-ui,sans-serif}
+  canvas#scene{display:block;width:100%;height:100%;touch-action:none}
+
+  #hud{position:fixed;left:0;right:0;top:0;display:flex;gap:8px;align-items:center;
+    padding:10px 14px;z-index:5;pointer-events:none;
+    background:linear-gradient(180deg,rgba(4,7,14,.85),rgba(4,7,14,0))}
+  #hud > *{pointer-events:auto}
+  #title{font-size:14px;font-weight:700;letter-spacing:.04em;white-space:nowrap}
+  #tabs{display:flex;gap:6px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+  #tabs::-webkit-scrollbar{display:none}
+  .tab{min-height:40px;padding:0 13px;border-radius:9px;border:1px solid var(--line);
+    background:rgba(10,16,28,.75);color:var(--dim);font:inherit;font-size:12px;cursor:pointer;white-space:nowrap}
+  .tab.on{color:#06121c;background:linear-gradient(#8fe6ff,#54bce0);border-color:#bff0ff;font-weight:700}
+  #score{margin-left:auto;font-size:12px;color:var(--dim);white-space:nowrap}
+  #score b{color:var(--gold);font-size:15px}
+
+  #qbar{position:fixed;left:0;right:0;bottom:58px;display:flex;justify-content:center;pointer-events:none;z-index:5}
+  #qbar .q{pointer-events:auto;padding:6px 16px;border-radius:10px;font-size:13px;
+    background:rgba(10,16,28,.85);border:1px solid var(--line);max-width:88vw;text-align:center}
+  #qbar .q b{color:var(--gold)}
+
+  #card{position:fixed;right:16px;top:96px;width:268px;border-radius:14px;padding:14px 16px 16px;
+    background:linear-gradient(180deg,rgba(12,20,34,.95),rgba(8,13,24,.92));
+    border:1px solid var(--line);box-shadow:0 18px 46px rgba(0,0,0,.55);
+    opacity:0;transform:translateY(-8px);pointer-events:none;transition:.18s;z-index:6}
+  #card.on{opacity:1;transform:none;pointer-events:auto}
+  #card .kicker{font-size:10.5px;letter-spacing:.16em;color:var(--dim);text-transform:uppercase}
+  #card h2{margin:4px 0 2px;font-size:22px}
+  #card .en{color:var(--dim);font-size:11.5px;margin:0 0 10px}
+  #card p{margin:0;font-size:12.5px;line-height:1.55;color:#cfdcf3}
+  #card .stat{display:flex;justify-content:space-between;margin-top:10px;padding-top:9px;
+    border-top:1px solid var(--line);font-size:12px;color:var(--dim)}
+  #card .stat b{color:var(--ink)}
+  #card .close{position:absolute;right:10px;top:10px;width:40px;height:40px;border-radius:8px;
+    border:1px solid var(--line);background:rgba(8,12,20,.7);color:var(--dim);font-size:15px;cursor:pointer}
+
+  #dock{position:fixed;left:0;right:0;bottom:0;display:flex;align-items:center;gap:12px;
+    padding:8px 14px 10px;z-index:5;background:linear-gradient(0deg,rgba(4,7,14,.9),rgba(4,7,14,0))}
+  .ctl{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--dim);white-space:nowrap}
+  .ctl input[type=range]{width:120px;accent-color:#7fd8ff}
+  .ctl b{color:var(--ink);font-variant-numeric:tabular-nums;min-width:44px;text-align:right}
+  #pulse{width:96px;height:30px;border-radius:6px;background:rgba(10,16,28,.7);border:1px solid var(--line)}
+  #hint{margin-left:auto;font-size:11px;color:#65759a}
+
+  #vig{position:fixed;inset:0;pointer-events:none;z-index:2;
+    background:radial-gradient(120% 90% at 50% 45%, rgba(0,0,0,0) 42%, rgba(0,0,0,.55) 100%)}
+  #leads{position:fixed;inset:0;pointer-events:none;z-index:3}
+  #labels{position:fixed;inset:0;pointer-events:none;z-index:4}
+  #labels .lb{position:absolute;transform:translate(-50%,-50%);pointer-events:auto;cursor:pointer;
+    padding:3px 8px;border-radius:8px;font-size:11px;line-height:1.2;white-space:nowrap;
+    background:rgba(8,16,28,.72);border:1px solid rgba(120,190,240,.22);color:#cfe6ff;
+    backdrop-filter:blur(3px);transition:opacity .15s}
+  #labels .lb.hi{color:#04121c;background:linear-gradient(#a6ecff,#5cc3e8);border-color:#cdf3ff;font-weight:700}
+  #labels .lb::before{content:"";position:absolute;left:-5px;top:50%;width:5px;height:1px;background:rgba(120,190,240,.45)}
+
+  #toast{position:fixed;left:50%;top:92px;transform:translate(-50%,-6px);padding:7px 16px;border-radius:10px;
+    font-size:13px;background:rgba(10,16,28,.95);border:1px solid var(--line);opacity:0;transition:.18s;z-index:7}
+  #toast.on{opacity:1;transform:translate(-50%,0)}
+  #toast.ok{border-color:rgba(94,224,160,.6);color:#b9ffd9}
+  #toast.bad{border-color:rgba(255,107,138,.6);color:#ffc2cf}
+
+  #done{position:fixed;inset:0;display:none;place-items:center;background:rgba(3,5,11,.88);z-index:9;padding:18px}
+  #done.on{display:grid}
+  #done .box{max-width:400px;text-align:center;padding:24px 26px;border-radius:16px;
+    border:1px solid var(--line);background:linear-gradient(#101a2c,#0a1120)}
+  #done h2{margin:0 0 6px;color:var(--gold);font-size:22px}
+  #done p{margin:0;color:var(--dim);font-size:13px}
+  #done button{margin-top:16px;min-height:42px;padding:0 22px;border-radius:10px;border:1px solid #ffe9a8;
+    background:linear-gradient(#ffd257,#e29321);color:#40270a;font:inherit;font-weight:800;cursor:pointer}
+
+  @media (max-height:560px){
+    #hud{padding:6px 10px;gap:6px}
+    #title{font-size:12px}
+    .tab{min-height:40px;padding:0 10px;font-size:11px}
+    #qbar{top:38px;bottom:auto}
+    #labels .lb{font-size:10px;padding:2px 6px}
+    #labels .lb[data-id="brain"]{display:none!important}
+    #qbar .q{font-size:11px;padding:3px 10px}
+    #card{left:8px;right:8px;top:auto;bottom:56px;width:auto;max-height:50%;overflow:auto;padding:10px 14px 12px}
+    #card h2{font-size:17px}
+    #card p{font-size:11.5px}
+    #dock{padding:6px 10px 8px;gap:8px}
+    .ctl{font-size:11px}
+    .ctl input[type=range]{width:80px}
+    #pulse{width:74px;height:26px}
+    #hint{display:none}
+    #toast{top:78px;font-size:12px}
+  }
+  html.dsh-embed #hud{padding-left:100px}
+
+</style>
+</head>
+<body>
+<canvas id="scene"></canvas>
+
+<div id="hud">
+  <div id="title">人體器官模擬器</div>
+  <div id="tabs"></div>
+  <div id="score">答對 <b id="sc">0</b> / 6</div>
+</div>
+
+<div id="qbar"><div class="q" id="q">按器官查看資料</div></div>
+
+<aside id="card">
+  <button class="close" id="cClose">×</button>
+  <div class="kicker" id="cKicker">器官</div>
+  <h2 id="cName">心臟</h2>
+  <p class="en" id="cEn">Heart</p>
+  <p id="cFn"></p>
+  <div class="stat"><span id="cStatK">每分鐘泵血</span><b id="cStatV">—</b></div>
+</aside>
+
+<div id="dock">
+  <div class="ctl">心率 <input id="hr" type="range" min="55" max="150" value="72" step="1"><b id="hrV">72</b></div>
+  <canvas id="pulse" width="192" height="60"></canvas>
+  <div class="ctl">呼吸 <input id="br" type="range" min="8" max="32" value="15" step="1"><b id="brV">15</b></div>
+  <div id="hint">拖曳旋轉 · 滾輪縮放</div>
+</div>
+
+<div id="vig"></div>
+<svg id="leads" aria-hidden="true"><g id="leadG"></g></svg>
+<div id="labels"></div>
+<div id="toast"></div>
+
+<div id="done"><div class="box">
+  <h2 id="dTitle">完成</h2>
+  <p id="dSub"></p>
+  <button id="dAgain">再玩一次</button>
+</div></div>
+
+<script src="../../vendor/three.min.js"></script>
+<script>
+(function(){
+"use strict";
+var canvas = document.getElementById("scene");
+var renderer, scene, camera, clock;
+var raycaster = null, ndc = null;
+
+/* ---------------- 資料 ---------------- */
+var ORGANS = [
+  { id:"brain", zh:"腦", en:"Brain", system:"nervous", color:0xff9ecb, anchor:[0, 7.55, 0.42],
+    fn:"控制全身活動、思考與記憶，並調節呼吸與心跳。", statK:"神經元數量", statV:"約 860 億" , off:[0, -34]},
+  { id:"lungs", zh:"肺", en:"Lungs", system:"respiratory", color:0xff9aa2, anchor:[-0.52, 4.95, 0.30],
+    fn:"進行氣體交換：吸入氧氣，排出二氧化碳。", statK:"每分鐘呼吸", statV:"15 次" , off:[-76, -6]},
+  { id:"heart", zh:"心臟", en:"Heart", system:"circulatory", color:0xff5c7a, anchor:[0.38, 4.18, 0.62],
+    fn:"持續泵血，把氧氣與養分送到全身。", statK:"每分鐘泵血", statV:"約 5 公升" , off:[74, 6]},
+  { id:"liver", zh:"肝臟", en:"Liver", system:"digestive", color:0xb5651d, anchor:[-0.45, 3.42, 0.55],
+    fn:"解毒、儲存養分，並製造膽汁幫助消化脂肪。", statK:"重量", statV:"約 1.5 公斤" , off:[-84, 4]},
+  { id:"stomach", zh:"胃", en:"Stomach", system:"digestive", color:0xf0a67a, anchor:[0.70, 3.34, 0.36],
+    fn:"儲存食物，用胃酸與酵素把食物分解成糊狀。", statK:"容量", statV:"約 1 公升" , off:[78, -2]},
+  { id:"gut", zh:"腸", en:"Intestines", system:"digestive", color:0xe8b4a0, anchor:[-0.62, 2.35, 0.34],
+    fn:"小腸吸收養分，大腸吸收水分並形成糞便。", statK:"總長度", statV:"約 7.5 公尺" , off:[-78, 10]},
+  { id:"kidney", zh:"腎臟", en:"Kidneys", system:"urinary", color:0xa06a5c, anchor:[0.78, 2.95, -0.30],
+    fn:"過濾血液中的廢物與多餘水分，製造尿液。", statK:"每天過濾", statV:"約 180 公升" , off:[86, 20]},
+  { id:"bladder", zh:"膀胱", en:"Bladder", system:"urinary", color:0xd9c27a, anchor:[0.30, 1.88, 0.42],
+    fn:"暫時儲存尿液，滿了就把訊號送到腦。", statK:"容量", statV:"約 400 毫升" , off:[62, 22]}
+];
+var SYSTEMS = [
+  { id:"all",        zh:"全部" },
+  { id:"respiratory",zh:"呼吸" },
+  { id:"circulatory",zh:"循環" },
+  { id:"digestive",  zh:"消化" },
+  { id:"urinary",    zh:"泌尿" },
+  { id:"nervous",    zh:"神經" }
+];
+
+var QUESTS = [
+  { q:"哪個器官負責氣體交換？", a:"lungs" },
+  { q:"哪個器官持續泵血到全身？", a:"heart" },
+  { q:"哪個器官過濾血液、製造尿液？", a:"kidney" },
+  { q:"哪個器官製造膽汁幫助消化脂肪？", a:"liver" },
+  { q:"哪個器官用胃酸分解食物？", a:"stomach" },
+  { q:"哪個器官暫時儲存尿液？", a:"bladder" }
+];
+
+/* ---------------- 狀態 ---------------- */
+var parts = {};          /* id -> { group, meshes, baseScale } */
+var state = {
+  system: "all", selected: null, quest: -1, correct: 0, asked: 0,
+  hr: 72, br: 15, beat: 0, breath: 0,
+  hovered: null
+};
+
+/* ---------------- 工具 ---------------- */
+function lin(hex){
+  var c = new THREE.Color(hex);
+  if (THREE.sRGBEncoding) c.convertSRGBToLinear();
+  return c;
+}
+function mat(color, opts){
+  opts = opts || {};
+  return new THREE.MeshStandardMaterial({
+    color: lin(color),
+    roughness: opts.rough != null ? opts.rough : 0.45,
+    metalness: opts.metal != null ? opts.metal : 0.05,
+    emissive: lin(color),
+    emissiveIntensity: opts.glow != null ? opts.glow : 0.04,
+    transparent: !!opts.transparent,
+    opacity: opts.opacity != null ? opts.opacity : 1,
+    side: opts.side || THREE.FrontSide
+  });
+}
+function ellipsoid(rx, ry, rz, color, opts){
+  var g = new THREE.SphereGeometry(1, 32, 24);
+  var m = new THREE.Mesh(g, mat(color, opts));
+  m.scale.set(rx, ry, rz);
+  return m;
+}
+
+/* ---------------- 建立場景 ---------------- */
+function init(){
+  renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, alpha: false });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setSize(window.innerWidth, window.innerHeight, false);
+  if (THREE.sRGBEncoding) renderer.outputEncoding = THREE.sRGBEncoding;
+  if (THREE.ACESFilmicToneMapping){
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.12;
+  }
+  renderer.setClearColor(0x04070e, 1);
+
+
+  scene = new THREE.Scene();
+  scene.fog = new THREE.Fog(0x04070e, 18, 34);
+  var bgCv = document.createElement("canvas");
+  bgCv.width = 8; bgCv.height = 256;
+  var bgx = bgCv.getContext("2d");
+  var bgg = bgx.createLinearGradient(0, 0, 0, 256);
+  bgg.addColorStop(0, "#0a1a2e");
+  bgg.addColorStop(0.45, "#081324");
+  bgg.addColorStop(1, "#03060d");
+  bgx.fillStyle = bgg; bgx.fillRect(0, 0, 8, 256);
+  var bgTex = new THREE.CanvasTexture(bgCv);
+  if (THREE.sRGBEncoding) bgTex.encoding = THREE.sRGBEncoding;
+  scene.background = bgTex;
+
+  camera = new THREE.PerspectiveCamera(38, window.innerWidth / window.innerHeight, 0.1, 120);
+
+  /* 燈光：一主一補一背，讓器官有立體感 */
+  scene.add(new THREE.AmbientLight(0xffffff, 0.22));
+  var key = new THREE.DirectionalLight(0xfff0dc, 1.35); key.position.set(-4, 7, 8); scene.add(key);
+  var fill = new THREE.DirectionalLight(0x8fd0ff, 0.32); fill.position.set(8, 1, 6); scene.add(fill);
+  var rim = new THREE.DirectionalLight(0x74e4ff, 0.70); rim.position.set(-2, 4, -9); scene.add(rim);
+
+  buildBody();
+  buildOrgans();
+  buildLabels();
+  buildStars();
+  buildPedestal();
+  bindInput();
+  buildTabs();
+  onResize();
+  window.addEventListener("resize", onResize);
+  clock = new THREE.Clock();
+  animate();
+  nextQuest();
+}
+
+/* ---------------- 身體外殼 ---------------- */
+function buildBody(){
+  var skin = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    uniforms: {
+      uEdge: { value: new THREE.Color(0x66d8ff) },
+      uBody: { value: new THREE.Color(0x1b4b78) }
+    },
+    vertexShader: "varying vec3 vN; varying vec3 vV; void main(){ vN = normalize(normalMatrix * normal); vec4 mv = modelViewMatrix * vec4(position,1.0); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }",
+    fragmentShader: "uniform vec3 uEdge; uniform vec3 uBody; varying vec3 vN; varying vec3 vV; void main(){ float f = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 2.4); vec3 c = mix(uBody * 0.22, uEdge, f); gl_FragColor = vec4(c, 0.045 + f * 0.62); }"
+  });
+
+  /* 軀幹：用 LatheGeometry 畫側輪廓（肩寬、腰窄、臀寬） */
+  var pts = [];
+  var profile = [
+    [0.00, 0.00], [0.74, 0.06], [1.02, 0.30], [1.10, 0.72],
+    [0.97, 1.38], [0.88, 1.98], [0.95, 2.52], [1.12, 3.02],
+    [1.18, 3.56], [1.12, 4.06], [0.98, 4.46], [0.72, 4.70],
+    [0.38, 4.84], [0.30, 4.90]
+  ];
+  profile.forEach(function(p){ pts.push(new THREE.Vector2(p[0], p[1])); });
+  var torso = new THREE.Mesh(new THREE.LatheGeometry(pts, 48), skin);
+  torso.position.y = 1.35;
+  scene.add(torso);
+
+  /* 頭與頸 */
+  var head = new THREE.Mesh(new THREE.SphereGeometry(0.80, 40, 30), skin);
+  head.position.set(0, 7.12, 0);
+  head.scale.set(1, 1.10, 1.00);
+  scene.add(head);
+
+  var neck = new THREE.Mesh(new THREE.CylinderGeometry(0.30, 0.38, 0.40, 24, 1, true), skin);
+  neck.position.set(0, 6.30, 0);
+  scene.add(neck);
+
+  /* 手臂：兩條膠囊，讓剪影讀起來像人 */
+  [-1, 1].forEach(function(side){
+    var arm = new THREE.Mesh(new THREE.CylinderGeometry(0.30, 0.22, 4.0, 20, 1, true), skin);
+    arm.position.set(side * 1.16, 3.20, 0);
+    arm.rotation.z = side * 0.06;
+    scene.add(arm);
+    var shoulder = new THREE.Mesh(new THREE.SphereGeometry(0.34, 24, 18), skin);
+    shoulder.position.set(side * 1.10, 5.15, 0);
+    scene.add(shoulder);
+  });
+  /* 骨盆底部收口 */
+  var hip = new THREE.Mesh(new THREE.SphereGeometry(0.95, 32, 24), skin);
+  hip.position.set(0, 1.45, 0);
+  hip.scale.set(1.0, 0.62, 0.75);
+  scene.add(hip);
+
+  /* 微光邊緣：背面球加 additive，做出「玻璃人」的輪廓光 */
+  var glowMat = new THREE.ShaderMaterial({
+    transparent: true, side: THREE.BackSide, depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    uniforms: { uC: { value: new THREE.Color(0x66d8ff) } },
+    vertexShader: "varying vec3 vN; varying vec3 vE; void main(){ vN=normalize(normalMatrix*normal); vec4 mv=modelViewMatrix*vec4(position,1.0); vE=normalize(-mv.xyz); gl_Position=projectionMatrix*mv; }",
+    fragmentShader: "uniform vec3 uC; varying vec3 vN; varying vec3 vE; void main(){ float f=pow(1.0-abs(dot(vN,vE)),2.6); gl_FragColor=vec4(uC*f*0.55, f*0.55); }"
+  });
+  var shell = new THREE.Mesh(new THREE.SphereGeometry(1.55, 32, 24), glowMat);
+  shell.position.set(0, 3.6, 0);
+  shell.scale.set(1.0, 1.9, 0.72);
+  scene.add(shell);
+}
+
+/* ---------------- 器官 ---------------- */
+function organ(id, group){
+  group.userData.organId = id;
+  group.traverse(function(o){ if (o.isMesh) o.userData.organId = id; });
+  scene.add(group);
+  parts[id] = group;
+}
+
+function buildOrgans(){
+  /* 腦 */
+  var brain = new THREE.Group();
+  var b1 = ellipsoid(0.62, 0.42, 0.52, 0xff9ecb, { rough: 0.55 });
+  b1.position.set(-0.16, 7.30, 0);
+  var b2 = ellipsoid(0.58, 0.38, 0.48, 0xf58fbe, { rough: 0.55 });
+  b2.position.set(0.24, 7.26, 0.02);
+  var stem = new THREE.Mesh(new THREE.CylinderGeometry(0.10, 0.14, 0.46, 12), mat(0xe07aa8, { rough: 0.6 }));
+  stem.position.set(0, 6.92, 0.02);
+  brain.add(b1, b2, stem);
+  organ("brain", brain);
+
+  /* 肺（左右兩葉，稍扁） */
+  var lungs = new THREE.Group();
+  [-1, 1].forEach(function(s){
+    var upper = ellipsoid(0.38, 0.52, 0.33, 0xff9aa2, { rough: 0.5, glow: 0.08 });
+    upper.position.set(s * 0.48, 4.98, 0);
+    upper.rotation.z = s * 0.05;
+    var lower = ellipsoid(0.42, 0.50, 0.35, 0xf98f99, { rough: 0.5, glow: 0.06 });
+    lower.position.set(s * 0.50, 4.30, 0);
+    lower.rotation.z = s * 0.02;
+    lungs.add(upper, lower);
+  });
+  var trachea = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.85, 10), mat(0xd98a93));
+  trachea.position.set(0, 5.35, 0);
+  lungs.add(trachea);
+  organ("lungs", lungs);
+
+  /* 心臟（略偏左，前傾） */
+  var heart = new THREE.Group();
+  var hm = ellipsoid(0.44, 0.48, 0.38, 0xff5c7a, { rough: 0.38, glow: 0.2 });
+  var hm2 = ellipsoid(0.26, 0.30, 0.24, 0xff7f97, { rough: 0.4, glow: 0.15 });
+  hm2.position.set(-0.22, 0.10, 0.16);
+  heart.add(hm, hm2);
+  heart.position.set(0.34, 4.05, 0.30);
+  heart.rotation.z = -0.22;
+  organ("heart", heart);
+
+  /* 肝臟（右側大葉 + 小葉） */
+  var liver = new THREE.Group();
+  var lv1 = ellipsoid(0.84, 0.28, 0.46, 0xa85a3a, { rough: 0.55 });
+  lv1.position.set(-0.30, 3.50, 0.10);
+  lv1.rotation.z = -0.10;
+  var lv2 = ellipsoid(0.44, 0.26, 0.34, 0x94502f, { rough: 0.55 });
+  lv2.position.set(0.48, 3.36, 0.02);
+  liver.add(lv1, lv2);
+  organ("liver", liver);
+
+  /* 胃（左側彎袋） */
+  var stomach = new THREE.Group();
+  var st = ellipsoid(0.36, 0.42, 0.30, 0xf0a67a, { rough: 0.5 });
+  st.position.set(0.60, 3.22, 0.06);
+  st.rotation.z = 0.35;
+  var st2 = ellipsoid(0.20, 0.24, 0.18, 0xe89464, { rough: 0.5 });
+  st2.position.set(0.42, 3.62, 0.04);
+  stomach.add(st, st2);
+  organ("stomach", stomach);
+
+  /* 腸（用曲線管繞出盤腸） */
+  var gut = new THREE.Group();
+  var pts = [];
+  var rows = 4, perRow = 9;
+  for (var r0 = 0; r0 < rows; r0++){
+    var y0 = 2.72 - r0 * 0.30;
+    var w0 = 0.74 - r0 * 0.045;
+    for (var i = 0; i <= perRow; i++){
+      var t = i / perRow;
+      var dir = r0 % 2 === 0 ? 1 : -1;
+      var x = (-w0 + t * 2 * w0) * dir;
+      var sag = Math.sin(t * Math.PI) * 0.10;
+      pts.push(new THREE.Vector3(x, y0 - sag, 0.12 + Math.sin(t * Math.PI * 2) * 0.05));
+    }
+  }
+  var curve = new THREE.CatmullRomCurve3(pts);
+  var tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 320, 0.105, 10, false),
+    mat(0xe8b4a0, { rough: 0.5 }));
+  gut.add(tube);
+  organ("gut", gut);
+
+  /* 腎臟（兩顆豆形，靠後） */
+  var kidney = new THREE.Group();
+  [-1, 1].forEach(function(s){
+    var k = ellipsoid(0.24, 0.34, 0.22, 0x9c6355, { rough: 0.55 });
+    k.position.set(s * 0.66, 2.95, -0.34);
+    k.rotation.y = s * 0.3;
+    kidney.add(k);
+  });
+  organ("kidney", kidney);
+
+  /* 膀胱 */
+  var bladder = new THREE.Group();
+  var bl = ellipsoid(0.30, 0.26, 0.26, 0xc9b165, { rough: 0.45 });
+  bl.position.set(0, 1.86, 0.14);
+  bladder.add(bl);
+  organ("bladder", bladder);
+}
+
+var labelEls = [];
+function buildLabels(){
+  var box = document.getElementById("labels");
+  ORGANS.forEach(function(o){
+    var el = document.createElement("div");
+    el.className = "lb";
+    el.dataset.id = o.id;
+    el.textContent = o.zh;
+    el.addEventListener("click", function(e){ e.stopPropagation(); select(o.id); });
+    el.addEventListener("pointerenter", function(){ el.classList.add("hi"); });
+    el.addEventListener("pointerleave", function(){ el.classList.remove("hi"); });
+    box.appendChild(el);
+    labelEls.push({ el: el, organ: o, pos: new THREE.Vector3(o.anchor[0], o.anchor[1], o.anchor[2]) });
+  });
+}
+function project(v){
+  var p2 = v.clone().project(camera);
+  return { x: (p2.x * 0.5 + 0.5) * window.innerWidth, y: (-p2.y * 0.5 + 0.5) * window.innerHeight, z: p2.z };
+}
+function drawLeads(){
+  var g = document.getElementById("leadG");
+  var out = "";
+  labelEls.forEach(function(item){
+    var o = item.organ;
+    if (!parts[o.id] || !parts[o.id].visible) return;
+    var a = project(item.pos);
+    if (a.z > 1) return;
+    var lx = item.el._lx, ly = item.el._ly;
+    if (lx == null) return;
+    out += '<line x1="' + a.x.toFixed(1) + '" y1="' + a.y.toFixed(1) + '" x2="' + lx.toFixed(1) + '" y2="' + ly.toFixed(1) + '" stroke="rgba(130,200,245,.5)" stroke-width="1.2"/>';
+    out += '<circle cx="' + a.x.toFixed(1) + '" cy="' + a.y.toFixed(1) + '" r="2.2" fill="rgba(150,215,255,.75)"/>';
+  });
+  g.innerHTML = out;
+}
+function updateLabels(){
+  var w = window.innerWidth, h = window.innerHeight;
+  labelEls.forEach(function(item){
+    var o = item.organ;
+    var shown = parts[o.id] && parts[o.id].visible;
+    if (!shown){ item.el.style.display = "none"; return; }
+    var v = item.pos.clone().project(camera);
+    if (v.z > 1){ item.el.style.display = "none"; return; }
+    var x = (v.x * 0.5 + 0.5) * w;
+    var y = (-v.y * 0.5 + 0.5) * h;
+    if (x < 30 || x > w - 30 || y < 52 || y > h - 60){ item.el.style.display = "none"; return; }
+    item.el.style.display = "block";
+    var lx = x + (o.off ? o.off[0] : 0), ly = y + (o.off ? o.off[1] : 0);
+    item.el._lx = lx; item.el._ly = ly;
+    item.el.style.left = lx + "px";
+    item.el.style.top = ly + "px";
+    item.el.classList.toggle("hi", state.selected === o.id);
+  });
+}
+
+function buildPedestal(){
+  var c = document.createElement("canvas");
+  c.width = c.height = 128;
+  var x = c.getContext("2d");
+  var g = x.createRadialGradient(64, 64, 4, 64, 64, 62);
+  g.addColorStop(0, "rgba(110,205,255,.55)");
+  g.addColorStop(0.45, "rgba(70,150,220,.18)");
+  g.addColorStop(1, "rgba(0,0,0,0)");
+  x.fillStyle = g; x.fillRect(0, 0, 128, 128);
+  var tex = new THREE.CanvasTexture(c);
+  if (THREE.sRGBEncoding) tex.encoding = THREE.sRGBEncoding;
+  var spr = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: tex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending
+  }));
+  spr.position.set(0, 0.55, 0);
+  spr.scale.set(5.2, 2.4, 1);
+  scene.add(spr);
+}
+
+function buildStars(){
+  var g = new THREE.BufferGeometry();
+  var n = 500, arr = new Float32Array(n * 3);
+  for (var i = 0; i < n; i++){
+    arr[i*3] = (Math.random() - 0.5) * 60;
+    arr[i*3+1] = (Math.random() - 0.5) * 50 + 4;
+    arr[i*3+2] = -12 - Math.random() * 26;
+  }
+  g.setAttribute("position", new THREE.BufferAttribute(arr, 3));
+  scene.add(new THREE.Points(g, new THREE.PointsMaterial({
+    color: 0x5b7ba8, size: 0.10, transparent: true, opacity: 0.7
+  })));
+}
+
+/* ---------------- 相機 ---------------- */
+var cam = { theta: 0, phi: Math.PI / 2 - 0.12, dist: 15, target: new THREE.Vector3(0, 3.9, 0) };
+function applyCamera(){
+  var t = cam.target;
+  camera.position.set(
+    t.x + cam.dist * Math.sin(cam.phi) * Math.sin(cam.theta),
+    t.y + cam.dist * Math.cos(cam.phi),
+    t.z + cam.dist * Math.sin(cam.phi) * Math.cos(cam.theta)
+  );
+  camera.lookAt(t);
+}
+function fitCamera(){
+  var aspect = window.innerWidth / window.innerHeight;
+  var h = window.innerHeight <= 560 ? 12.2 : 9.8;
+  var vFov = 38 * Math.PI / 180;
+  var dH = (h / 2) / Math.tan(vFov / 2);
+  var dW = (4.6 / 2) / (Math.tan(vFov / 2) * Math.max(0.5, aspect));
+  cam.dist = Math.max(dH, dW) * 1.05;
+  cam.target.y = window.innerHeight <= 560 ? 5.3 : 4.0;
+  applyCamera();
+}
+function onResize(){
+  var w = window.innerWidth, h = window.innerHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  fitCamera();
+}
+
+/* ---------------- 輸入 ---------------- */
+function bindInput(){
+  var down = false, moved = false, last = { x: 0, y: 0 }, pinch = 0;
+
+  canvas.addEventListener("pointerdown", function(e){
+    down = true; moved = false; last.x = e.clientX; last.y = e.clientY;
+    canvas.setPointerCapture && canvas.setPointerCapture(e.pointerId);
+  });
+  canvas.addEventListener("pointermove", function(e){
+    if (!down){
+      if (!raycaster){ raycaster = new THREE.Raycaster(); ndc = new THREE.Vector2(); }
+      var r0 = canvas.getBoundingClientRect();
+      ndc.x = ((e.clientX - r0.left) / r0.width) * 2 - 1;
+      ndc.y = -((e.clientY - r0.top) / r0.height) * 2 + 1;
+      raycaster.setFromCamera(ndc, camera);
+      var list0 = Object.keys(parts).filter(function(k){ return parts[k].visible; }).map(function(k){ return parts[k]; });
+      var hit0 = raycaster.intersectObjects(list0, true)[0];
+      var hov = hit0 ? hit0.object.userData.organId : null;
+      if (hov !== state.hovered){
+        state.hovered = hov;
+        canvas.style.cursor = hov ? "pointer" : "grab";
+      }
+      Object.keys(parts).forEach(function(k){
+        if (k === state.selected) return;
+        parts[k].traverse(function(m){
+          if (m.isMesh && m.material && m.material.emissiveIntensity != null){
+            m.material.emissiveIntensity = (k === hov) ? 0.30 : 0.04;
+          }
+        });
+      });
+      return;
+    }
+    var dx = e.clientX - last.x, dy = e.clientY - last.y;
+    if (Math.abs(dx) + Math.abs(dy) > 4) moved = true;
+    cam.theta -= dx * 0.006;
+    cam.phi = Math.min(Math.PI - 0.45, Math.max(0.55, cam.phi - dy * 0.005));
+    applyCamera();
+    last.x = e.clientX; last.y = e.clientY;
+  });
+  canvas.addEventListener("pointerup", function(e){
+    down = false;
+    if (!moved) pick(e.clientX, e.clientY);
+  });
+  canvas.addEventListener("pointercancel", function(){ down = false; });
+
+  canvas.addEventListener("wheel", function(e){
+    e.preventDefault();
+    cam.dist = Math.min(32, Math.max(7, cam.dist * (1 + Math.sign(e.deltaY) * 0.08)));
+    applyCamera();
+  }, { passive: false });
+
+  canvas.addEventListener("touchstart", function(e){
+    if (e.touches.length === 2){
+      pinch = Math.hypot(e.touches[0].clientX - e.touches[1].clientX,
+                         e.touches[0].clientY - e.touches[1].clientY);
+    }
+  }, { passive: true });
+  canvas.addEventListener("touchmove", function(e){
+    if (e.touches.length === 2 && pinch){
+      var d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX,
+                         e.touches[0].clientY - e.touches[1].clientY);
+      cam.dist = Math.min(32, Math.max(7, cam.dist * (pinch / d)));
+      pinch = d; applyCamera();
+    }
+  }, { passive: true });
+  canvas.addEventListener("touchend", function(){ pinch = 0; }, { passive: true });
+}
+
+function pick(cx, cy){
+  if (!raycaster){
+    raycaster = new THREE.Raycaster();
+    ndc = new THREE.Vector2();
+  }
+  var r = canvas.getBoundingClientRect();
+  ndc.x = ((cx - r.left) / r.width) * 2 - 1;
+  ndc.y = -((cy - r.top) / r.height) * 2 + 1;
+  raycaster.setFromCamera(ndc, camera);
+
+  var list = [];
+  Object.keys(parts).forEach(function(k){ list.push(parts[k]); });
+  var hits = raycaster.intersectObjects(list, true);
+  if (!hits.length) return;
+  var id = hits[0].object.userData.organId;
+  if (id) select(id);
+}
+
+/* ---------------- 選取與資訊卡 ---------------- */
+function select(id){
+  state.selected = id;
+  var o = ORGANS.filter(function(x){ return x.id === id; })[0];
+  if (!o) return;
+  document.getElementById("cKicker").textContent = systemName(o.system) + "系統";
+  document.getElementById("cName").textContent = o.zh;
+  document.getElementById("cEn").textContent = o.en;
+  document.getElementById("cFn").textContent = o.fn;
+  document.getElementById("cStatK").textContent = o.statK;
+  document.getElementById("cStatV").textContent = statValue(o);
+  document.getElementById("card").classList.add("on");
+
+  Object.keys(parts).forEach(function(k){
+    var g = parts[k];
+    g.traverse(function(m){
+      if (!m.isMesh) return;
+      var base = m.material.emissiveIntensity;
+      if (k === id) m.material.emissiveIntensity = 0.55;
+      else if (state.system !== "all" && ORGANS.filter(function(x){ return x.id === k; })[0].system !== state.system)
+        m.material.emissiveIntensity = 0.05;
+      else m.material.emissiveIntensity = 0.12;
+    });
+  });
+  answer(id);
+}
+function systemName(s){
+  var map = { nervous:"神經", respiratory:"呼吸", circulatory:"循環", digestive:"消化", urinary:"泌尿" };
+  return map[s] || "";
+}
+function statValue(o){
+  if (o.id === "heart") return state.hr + " 次";
+  if (o.id === "lungs") return state.br + " 次";
+  return o.statV;
+}
+document.getElementById("cClose").addEventListener("click", function(){
+  document.getElementById("card").classList.remove("on");
+  state.selected = null;
+});
+
+/* ---------------- 分類 ---------------- */
+function buildTabs(){
+  var box = document.getElementById("tabs");
+  SYSTEMS.forEach(function(s){
+    var b = document.createElement("button");
+    b.className = "tab" + (s.id === state.system ? " on" : "");
+    b.textContent = s.zh;
+    b.addEventListener("click", function(){
+      state.system = s.id;
+      [].forEach.call(box.children, function(c){ c.classList.remove("on"); });
+      b.classList.add("on");
+      applySystem();
+    });
+    box.appendChild(b);
+  });
+}
+function applySystem(){
+  Object.keys(parts).forEach(function(k){
+    var o = ORGANS.filter(function(x){ return x.id === k; })[0];
+    var show = state.system === "all" || o.system === state.system;
+    parts[k].visible = show;
+  });
+}
+
+/* ---------------- 任務 ---------------- */
+function nextQuest(){
+  var q = QUESTS[state.asked];
+  if (!q){ finish(); return; }
+  state.quest = q;
+  document.getElementById("q").innerHTML = "找出：<b>" + q.q.replace(/^哪個器官/, "") + "</b>";
+}
+function answer(id){
+  var q = state.quest;
+  if (!q) return;
+  if (id === q.a){
+    state.correct++;
+    document.getElementById("sc").textContent = state.correct;
+    toast("正確", "ok");
+    state.asked++;
+    postScore();
+    setTimeout(function(){
+      if (state.asked >= QUESTS.length) finish(); else nextQuest();
+    }, 600);
+  } else {
+    toast("不是它，再想想", "bad");
+  }
+}
+function finish(){
+  state.quest = null;
+  document.getElementById("q").textContent = "全部完成";
+  document.getElementById("dTitle").textContent = state.correct >= 5 ? "很好！" : "再看一次";
+  document.getElementById("dSub").textContent = "答對 " + state.correct + " / " + QUESTS.length;
+  document.getElementById("done").classList.add("on");
+  postScore();
+}
+function postScore(){
+  if (window.parent && window.parent !== window){
+    try { parent.postMessage({ type:"game-score", score: state.correct }, location.origin); } catch(e){}
+  }
+}
+function toast(msg, kind){
+  var t = document.getElementById("toast");
+  t.textContent = msg;
+  t.className = "on " + (kind || "");
+  clearTimeout(t._h);
+  t._h = setTimeout(function(){ t.className = ""; }, 1000);
+}
+
+/* ---------------- 生理模擬 ---------------- */
+var pulseCv = document.getElementById("pulse");
+var pulseCtx = pulseCv.getContext("2d");
+var trace = [];
+
+function stepPulse(dt){
+  /* 依心率推進相位；每次心跳產生一個波形 */
+  var bps = state.hr / 60;
+  state.beat += dt * bps;
+  if (state.beat >= 1) state.beat -= 1;
+
+  var v = 0;
+  var t = state.beat;
+  if (t < 0.06) v = Math.sin(t / 0.06 * Math.PI) * 0.55;        /* P */
+  else if (t > 0.16 && t < 0.20) v = -0.15;                        /* Q */
+  else if (t > 0.20 && t < 0.28) v = 1.0 - Math.abs((t - 0.24) / 0.04); /* R */
+  else if (t > 0.28 && t < 0.36) v = -0.35;                        /* S */
+  else if (t > 0.46 && t < 0.66) v = Math.sin((t - 0.46) / 0.20 * Math.PI) * 0.28; /* T */
+
+  trace.push(v);
+  if (trace.length > 96) trace.shift();
+}
+function drawPulse(){
+  var w = pulseCv.width, h = pulseCv.height;
+  pulseCtx.clearRect(0, 0, w, h);
+  pulseCtx.strokeStyle = "rgba(127,216,255,.9)";
+  pulseCtx.lineWidth = 3;
+  pulseCtx.beginPath();
+  for (var i = 0; i < trace.length; i++){
+    var x = i / (trace.length - 1) * w;
+    var y = h * 0.62 - trace[i] * h * 0.42;
+    if (i === 0) pulseCtx.moveTo(x, y); else pulseCtx.lineTo(x, y);
+  }
+  pulseCtx.stroke();
+}
+
+function simulate(dt){
+  var t = performance.now() * 0.001;
+  stepPulse(dt);
+
+  /* 心跳：舒張／收縮 */
+  var beatPhase = state.beat;
+  var squash = 1 + Math.sin(beatPhase * Math.PI * 2) * 0.06;
+  if (parts.heart){
+    parts.heart.scale.set(1 / squash, squash, 1 / squash);
+  }
+  /* 呼吸：肺隨呼吸率脹縮（4 秒一個循環） */
+  state.breath += dt * (state.br / 60);
+  var b = (Math.sin(state.breath * Math.PI * 2) + 1) / 2;
+  if (parts.lungs){
+    parts.lungs.scale.set(1 + b * 0.10, 1 + b * 0.13, 1 + b * 0.10);
+  }
+  /* 腸道輕微蠕動 */
+  if (parts.gut){
+    parts.gut.rotation.y = Math.sin(t * 0.5) * 0.04;
+  }
+  /* 腦與腎臟靜止 */
+
+  /* 選中器官時加一圈脈動光 */
+  Object.keys(parts).forEach(function(k){
+    if (k !== state.selected) return;
+    var g = parts[k];
+    g.traverse(function(m){
+      if (m.isMesh && m.material.emissiveIntensity != null){
+        m.material.emissiveIntensity = 0.45 + Math.sin(t * 3) * 0.18;
+      }
+    });
+  });
+}
+
+/* ---------------- 主迴圈 ---------------- */
+function animate(){
+  requestAnimationFrame(animate);
+  var dt = Math.min(0.05, clock.getDelta());
+  simulate(dt);
+  updateLabels();
+  drawLeads();
+  drawPulse();
+  renderer.render(scene, camera);
+}
+
+/* ---------------- 控制 ---------------- */
+var hrEl = document.getElementById("hr"), brEl = document.getElementById("br");
+hrEl.addEventListener("input", function(){
+  state.hr = +hrEl.value;
+  document.getElementById("hrV").textContent = state.hr;
+  if (state.selected) document.getElementById("cStatV").textContent = statValue(
+    ORGANS.filter(function(x){ return x.id === state.selected; })[0]
+  );
+});
+brEl.addEventListener("input", function(){
+  state.br = +brEl.value;
+  document.getElementById("brV").textContent = state.br;
+  if (state.selected) document.getElementById("cStatV").textContent = statValue(
+    ORGANS.filter(function(x){ return x.id === state.selected; })[0]
+  );
+});
+document.getElementById("dAgain").addEventListener("click", function(){
+  state.correct = 0; state.asked = 0;
+  document.getElementById("sc").textContent = "0";
+  document.getElementById("done").classList.remove("on");
+  nextQuest();
+});
+
+init();
+})();
+</script>
+</body>
+</html>
