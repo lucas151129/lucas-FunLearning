@@ -372,14 +372,86 @@ function buildOrgans(){
   lungs.add(trachea);
   organ("lungs", lungs);
 
-  /* 心臟（略偏左，前傾） */
+  /* 心臟：心室（尖底）+ 兩心房 + 主動脈弓 + 肺動脈幹 + 上腔靜脈 */
   var heart = new THREE.Group();
-  var hm = ellipsoid(0.44, 0.48, 0.38, 0xff5c7a, { rough: 0.38, glow: 0.2 });
-  var hm2 = ellipsoid(0.26, 0.30, 0.24, 0xff7f97, { rough: 0.4, glow: 0.15 });
-  hm2.position.set(-0.22, 0.10, 0.16);
-  heart.add(hm, hm2);
-  heart.position.set(0.34, 4.05, 0.30);
-  heart.rotation.z = -0.22;
+
+  /* 心室主體：lathe 由心尖往上收，做出「倒錐 + 圓頂」 */
+  var hp = [
+    [0.00, 0.00], [0.09, 0.05], [0.19, 0.16], [0.29, 0.30],
+    [0.37, 0.47], [0.42, 0.63], [0.43, 0.76], [0.38, 0.88],
+    [0.26, 0.97], [0.12, 1.01], [0.00, 1.02]
+  ].map(function(a){ return new THREE.Vector2(a[0], a[1]); });
+  var vent = new THREE.Mesh(new THREE.LatheGeometry(hp, 40),
+    mat(0xe8394f, { rough: 0.34, glow: 0.05 }));
+  vent.scale.set(1.0, 0.98, 0.86);
+  vent.rotation.y = -0.5;
+  vent.position.y = -0.44;
+  heart.add(vent);
+
+  /* 心房：右心房（觀者左）與左心房（觀者右） */
+  var ra = ellipsoid(0.20, 0.17, 0.18, 0xf45d74, { rough: 0.4, glow: 0.05 });
+  ra.position.set(-0.24, 0.50, 0.05);
+  var la = ellipsoid(0.17, 0.15, 0.16, 0xf0506a, { rough: 0.4, glow: 0.05 });
+  la.position.set(0.23, 0.52, -0.04);
+  heart.add(ra, la);
+
+  /* 主動脈弓（往上再往後鉤） */
+  var aortaPts = [
+    new THREE.Vector3(0.02, 0.56, -0.02),
+    new THREE.Vector3(0.02, 0.86, -0.02),
+    new THREE.Vector3(-0.10, 1.02, -0.04),
+    new THREE.Vector3(-0.30, 1.00, -0.06),
+    new THREE.Vector3(-0.38, 0.84, -0.06)
+  ];
+  var aorta = new THREE.Mesh(
+    new THREE.TubeGeometry(new THREE.CatmullRomCurve3(aortaPts), 40, 0.105, 12, false),
+    mat(0xc4304a, { rough: 0.42, glow: 0.03 }));
+  heart.add(aorta);
+
+  /* 肺動脈幹（斜向左上分叉） */
+  var paPts = [
+    new THREE.Vector3(-0.04, 0.58, 0.06),
+    new THREE.Vector3(-0.14, 0.80, 0.06),
+    new THREE.Vector3(-0.34, 0.92, 0.02)
+  ];
+  var pa = new THREE.Mesh(
+    new THREE.TubeGeometry(new THREE.CatmullRomCurve3(paPts), 24, 0.072, 8, false),
+    mat(0xb83a52, { rough: 0.42, glow: 0.03 }));
+  heart.add(pa);
+
+  /* 上腔靜脈（從右心房往上） */
+  var svc = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.070, 0.40, 10),
+    mat(0xa93048, { rough: 0.45, glow: 0.02 }));
+  svc.position.set(-0.28, 0.76, 0.02);
+  svc.rotation.z = 0.16;
+  heart.add(svc);
+
+  /* 冠狀動脈：前降支與右冠狀動脈，貼在心室表面 */
+  var ladPts = [
+    new THREE.Vector3(0.02, 0.36, 0.34),
+    new THREE.Vector3(-0.03, 0.14, 0.36),
+    new THREE.Vector3(-0.06, -0.06, 0.31),
+    new THREE.Vector3(-0.08, -0.22, 0.22)
+  ];
+  var lad = new THREE.Mesh(
+    new THREE.TubeGeometry(new THREE.CatmullRomCurve3(ladPts), 26, 0.032, 8, false),
+    mat(0xd94f68, { rough: 0.42, glow: 0.03 }));
+  heart.add(lad);
+
+  var rcaPts = [
+    new THREE.Vector3(0.14, 0.34, 0.28),
+    new THREE.Vector3(0.28, 0.20, 0.18),
+    new THREE.Vector3(0.34, 0.02, 0.08),
+    new THREE.Vector3(0.30, -0.14, 0.02)
+  ];
+  var rca = new THREE.Mesh(
+    new THREE.TubeGeometry(new THREE.CatmullRomCurve3(rcaPts), 26, 0.030, 8, false),
+    mat(0xd94f68, { rough: 0.42, glow: 0.03 }));
+  heart.add(rca);
+
+  heart.position.set(0.30, 4.06, 0.26);
+  heart.rotation.z = 0.20;
+  heart.rotation.y = 0.35;
   organ("heart", heart);
 
   /* 肝臟（右側大葉 + 小葉） */
