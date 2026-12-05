@@ -16,6 +16,8 @@
   const TABLE = { xMin: -242, xMax: 242, zBack: -180, zFront: 200 };
   const PUSHER = { min: -58, max: 140, depth: 72, width: 520 };
   const DROP_Z = 116;
+  const LIP_Z = 192;
+  const LIP_SPEED = 160;
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   const el = {
@@ -121,6 +123,21 @@
   addBox(15, 42, 98, matWood, -301, -16, 258);
   addBox(15, 42, 98, matWood, 301, -16, 258);
   addBox(600, 5, 8, matGold, 0, 7, 214, false, false);
+  // Front lip: a shallow upturned edge, so a coin needs some momentum to escape.
+  const lipMat = new THREE.MeshStandardMaterial({
+    color: new THREE.Color(0xb47a20).convertSRGBToLinear(),
+    roughness: .3, metalness: .72
+  });
+  const frontLip = new THREE.Mesh(new THREE.BoxGeometry(584, 11, 30), lipMat);
+  frontLip.position.set(0, 13, 203);
+  frontLip.rotation.x = -0.34;
+  frontLip.castShadow = true;
+  frontLip.receiveShadow = true;
+  scene.add(frontLip);
+  const lipHighlight = new THREE.Mesh(new THREE.BoxGeometry(584, 2.5, 5), matGold);
+  lipHighlight.position.set(0, 20.5, 215);
+  lipHighlight.rotation.x = -0.34;
+  scene.add(lipHighlight);
 
   const glassL = new THREE.Mesh(new THREE.BoxGeometry(3, 94, 420), matGlass);
   glassL.position.set(-301, 68, -2);
@@ -312,6 +329,11 @@
           c.z = pusherZ + COIN_R;
           if (pusherSpeed > 1) c.vz = Math.max(c.vz, pusherSpeed * .52 + 24);
         }
+        // The front lip blocks slow coins; only a real push carries them over.
+        if (c.z > LIP_Z && c.z < TABLE.zFront + 8 && c.vz < LIP_SPEED) {
+          c.z = LIP_Z;
+          c.vz = -Math.abs(c.vz) * .34;
+        }
         if (c.z > TABLE.zFront + 2) {
           coins.splice(i, 1);
           credit(c);
@@ -355,6 +377,10 @@
       if (c.z < pusherZ + COIN_R) {
         c.z = pusherZ + COIN_R;
         if (pusherSpeed > 1) c.vz = Math.max(c.vz, pusherSpeed * .48 + 18);
+      }
+      if (c.z > LIP_Z && c.z < TABLE.zFront + 8 && c.vz < LIP_SPEED) {
+        c.z = LIP_Z;
+        c.vz = -Math.abs(c.vz) * .34;
       }
       if (c.z > TABLE.zFront + 2) {
         coins.splice(i, 1);
