@@ -17,7 +17,7 @@
   const PUSHER = { min: -58, max: 140, depth: 72, width: 520 };
   const DROP_Z = 116;
   const LIP_Z = 192;
-  const LIP_SPEED = 160;
+  const LIP_SPEED = 80;
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   const el = {
@@ -55,6 +55,7 @@
     elapsed: 0,
     sweep: 0,
     answered: 0,
+    pusherStart: 0,
     questions: [],
   };
 
@@ -252,8 +253,15 @@
   function seedTable() {
     coins.length = 0;
     trayCoins.length = 0;
-    for (let i = 0; i < 46; i += 1) {
-      coins.push(makeCoin(-225 + Math.random() * 450, 24 + Math.random() * 148));
+    // A small starter pile only. The table fills as the player answers; it
+    // should never look like the whole machine is swept out on question one.
+    for (let i = 0; i < 18; i += 1) {
+      const col = i % 9;
+      const row = Math.floor(i / 9);
+      coins.push(makeCoin(
+        -164 + col * 41 + (Math.random() * 2 - 1) * 2,
+        92 + row * 30 + (Math.random() * 2 - 1) * 2
+      ));
     }
   }
 
@@ -568,6 +576,7 @@
     state.phase = "result";
     state.elapsed = Math.max(0, (performance.now() - state.qStart) / 1000);
     const tier = speedTier(state.elapsed);
+    if (state.answered === 0) state.pusherStart = time;
     state.answered += 1;
     const buttons = el.options.querySelectorAll(".opt");
     buttons.forEach((b, i) => {
@@ -616,6 +625,9 @@
     state.wallet = 10;
     state.sweep = 0;
     state.answered = 0;
+    state.pusherStart = 0;
+    pusherZ = PUSHER.min;
+    pusherSpeed = 0;
     buildQuestions();
     seedTable();
     el.intro.hidden = true;
@@ -647,7 +659,7 @@
       pusherSpeed = 0;
       return;
     }
-    const wave = (Math.sin(time * .82 - Math.PI / 2) + 1) / 2;
+    const wave = (Math.sin((time - state.pusherStart) * .82 - Math.PI / 2) + 1) / 2;
     pusherZ = PUSHER.min + wave * (PUSHER.max - PUSHER.min);
     pusherSpeed = (pusherZ - prevPusherZ) / Math.max(dt, .001);
   }
