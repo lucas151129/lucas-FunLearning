@@ -52,6 +52,7 @@
     qStart: 0,
     elapsed: 0,
     sweep: 0,
+    answered: 0,
     questions: [],
   };
 
@@ -259,7 +260,6 @@
       coins.push(c);
       if (coins.length > MAX_COINS) coins.shift();
     }
-    for (const c of coins) if (!c.falling) c.vz += 3.4;
     dropSound();
   }
 
@@ -305,8 +305,6 @@
         c.x += c.vx * dt;
         c.z += c.vz * dt;
         c.rot += c.spin * dt;
-        c.vz += 1.3 * dt;
-        if (pusherSpeed > 3) c.vz += 6.5 * dt;
         if (c.x < TABLE.xMin + COIN_R) { c.x = TABLE.xMin + COIN_R; c.vx = Math.abs(c.vx) * .28; }
         else if (c.x > TABLE.xMax - COIN_R) { c.x = TABLE.xMax - COIN_R; c.vx = -Math.abs(c.vx) * .28; }
         if (c.z < TABLE.zBack + COIN_R) { c.z = TABLE.zBack + COIN_R; c.vz = Math.abs(c.vz) * .25; }
@@ -426,6 +424,7 @@
     camera.bottom = -height / 2;
     camera.position.set(0, 520, 800);
     camera.lookAt(0, -10, 20);
+    camera.zoom = aspect < .8 ? 1.24 : 1.12;
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
   }
@@ -543,6 +542,7 @@
     state.phase = "result";
     state.elapsed = Math.max(0, (performance.now() - state.qStart) / 1000);
     const tier = speedTier(state.elapsed);
+    state.answered += 1;
     const buttons = el.options.querySelectorAll(".opt");
     buttons.forEach((b, i) => {
       b.disabled = true;
@@ -589,6 +589,7 @@
     state.correct = 0;
     state.wallet = 10;
     state.sweep = 0;
+    state.answered = 0;
     buildQuestions();
     seedTable();
     el.intro.hidden = true;
@@ -615,6 +616,11 @@
   // ---- loop --------------------------------------------------------------
   function updatePusher(dt) {
     prevPusherZ = pusherZ;
+    if (!state.playing || state.answered === 0) {
+      pusherZ = PUSHER.min;
+      pusherSpeed = 0;
+      return;
+    }
     const wave = (Math.sin(time * .82 - Math.PI / 2) + 1) / 2;
     pusherZ = PUSHER.min + wave * (PUSHER.max - PUSHER.min);
     pusherSpeed = (pusherZ - prevPusherZ) / Math.max(dt, .001);

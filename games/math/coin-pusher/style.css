@@ -23,15 +23,33 @@ button { font: inherit; color: inherit; cursor: pointer; }
 button:focus-visible { outline: 3px solid var(--gold-hi); outline-offset: 4px; }
 [hidden] { display: none !important; }
 
-.world, .world picture, .world img { position: fixed; inset: 0; width: 100%; height: 100%; }
-.world { z-index: 0; overflow: hidden; background: #15100c; }
-.world picture { display: block; }
-.world img { object-fit: cover; object-position: center 46%; filter: blur(1.2px) saturate(.82); transform: scale(1.02); }
+.world { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 0; overflow: hidden; background:
+  radial-gradient(circle at 18% 12%, rgba(255, 183, 3, .17), transparent 36%),
+  radial-gradient(circle at 88% 82%, rgba(122, 75, 255, .17), transparent 38%),
+  linear-gradient(135deg, #17101f 0%, #0b0708 58%, #1b120b 100%);
+}
+.world::before {
+  content: ""; position: absolute; inset: 0;
+  background-image:
+    linear-gradient(rgba(255, 215, 106, .035) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 215, 106, .035) 1px, transparent 1px);
+  background-size: 48px 48px;
+  mask-image: radial-gradient(circle at 50% 50%, black, transparent 78%);
+}
+.world::after {
+  content: ""; position: absolute; inset: 0;
+  background:
+    radial-gradient(circle at 10% 24%, rgba(255, 215, 106, .08) 0 2px, transparent 3px),
+    radial-gradient(circle at 82% 18%, rgba(255, 215, 106, .1) 0 1.5px, transparent 2.5px),
+    radial-gradient(circle at 74% 76%, rgba(255, 215, 106, .07) 0 2px, transparent 3px),
+    radial-gradient(circle at 30% 86%, rgba(255, 215, 106, .06) 0 1.5px, transparent 2.5px);
+  background-size: 220px 220px, 270px 270px, 320px 320px, 190px 190px;
+}
 .world-shade {
   position: absolute; inset: 0;
   background:
-    radial-gradient(80% 70% at 50% 42%, transparent 18%, rgba(10, 7, 4, .22) 66%, rgba(10, 7, 4, .78) 100%),
-    linear-gradient(180deg, rgba(10, 7, 4, .28), transparent 28%, transparent 58%, rgba(10, 7, 4, .78));
+    radial-gradient(80% 70% at 50% 40%, transparent 18%, rgba(10, 7, 4, .24) 68%, rgba(10, 7, 4, .82) 100%),
+    linear-gradient(180deg, rgba(10, 7, 4, .32), transparent 30%, transparent 58%, rgba(10, 7, 4, .82));
 }
 
 .topbar {
@@ -71,13 +89,7 @@ button:focus-visible { outline: 3px solid var(--gold-hi); outline-offset: 4px; }
 }
 .table-area { position: relative; min-width: 0; min-height: 0; }
 #scene { width: 100%; height: 100%; display: block; }
-.table-count {
-  position: absolute; left: 12px; bottom: 8px;
-  color: rgba(255, 242, 214, .5);
-  font: 9px var(--mono); letter-spacing: .07em;
-  pointer-events: none;
-}
-.table-count b { color: #ffe3a0; font-size: 12px; }
+.table-count { display: none; }
 
 .quiz {
   align-self: center;
