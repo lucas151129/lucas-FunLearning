@@ -126,7 +126,7 @@ const GAMES = [
     blurb: "答對題目，把金幣推進來。累計獲得 300 金幣就是滿分。",
     maxScore: 300,
     icon: "assets/games/math-coin.png?v=1",
-    entry: "games/math/coin-pusher/index.html",
+    entry: "games/math/coin-pusher/index.html?v=3",
   },
   {
     id: "ricochet",
