@@ -35,6 +35,19 @@
     background:rgba(12,20,34,.78);color:var(--dim);font:inherit;font-size:12.5px;cursor:pointer}
   .mag-btn.on{color:#06121c;background:linear-gradient(#a9ecff,#57c3e6);border-color:#cdf3ff;font-weight:700}
 
+  #predict{position:fixed;inset:0;display:none;place-items:center;z-index:8;
+    background:rgba(4,7,13,.72);backdrop-filter:blur(2px);padding:16px}
+  #predict.on{display:grid}
+  #predict .panel{width:min(420px,92vw);border-radius:16px;padding:18px 20px 20px;
+    border:1px solid rgba(255,225,160,.28);background:linear-gradient(#131d2e,#0a1120);
+    box-shadow:0 22px 60px rgba(0,0,0,.6)}
+  #predict .step{font-size:11px;letter-spacing:.12em;color:#e0b96a}
+  #predict h3{margin:6px 0 14px;font-size:17px;line-height:1.45;font-weight:700}
+  #predict .opts{display:flex;gap:10px}
+  #predict button{flex:1;min-height:52px;border-radius:12px;border:1px solid rgba(150,200,240,.28);
+    background:rgba(18,28,44,.9);color:var(--ink);font:inherit;font-size:15px;cursor:pointer}
+  #predict button:hover{border-color:rgba(255,225,160,.6)}
+
   #toast{position:fixed;left:50%;top:64px;transform:translate(-50%,-6px);padding:8px 18px;border-radius:10px;
     font-size:14px;background:rgba(10,16,28,.95);border:1px solid var(--line);opacity:0;transition:.18s;z-index:7}
   #toast.on{opacity:1;transform:translate(-50%,0)}
@@ -77,6 +90,11 @@
   <div id="mag"></div>
 </div>
 
+<div id="predict"><div class="panel">
+  <div class="step">先猜一猜</div>
+  <h3 id="pq">你猜洋蔥表皮細胞是甚麼形狀？</h3>
+  <div class="opts" id="popts"></div>
+</div></div>
 <div id="toast"></div>
 
 <div id="done"><div class="box">
@@ -108,10 +126,22 @@ var SPECIMENS = {
 };
 
 var ALL_QUESTS = [
-  { spec: "onion", part: "細胞壁" },
-  { spec: "onion", part: "細胞核" },
-  { spec: "leaf",  part: "葉綠體" },
-  { spec: "leaf",  part: "氣孔" }
+  { spec: "onion", part: "細胞壁",
+    ask: "你猜洋蔥表皮細胞是甚麼形狀？",
+    opts: ["圓形", "長方形"], ok: 1,
+    fact: "洋蔥表皮細胞是長方形，像一塊塊磚排在一起。" },
+  { spec: "onion", part: "細胞核",
+    ask: "你猜每個洋蔥細胞都有細胞核嗎？",
+    opts: ["每個都有", "只有部分有"], ok: 0,
+    fact: "每個活的植物細胞都有一個細胞核。" },
+  { spec: "leaf",  part: "葉綠體",
+    ask: "你猜葉綠體是甚麼顏色？",
+    opts: ["綠色", "無色"], ok: 0,
+    fact: "葉綠體含葉綠素，所以是綠色。" },
+  { spec: "leaf",  part: "氣孔",
+    ask: "你猜氣孔由幾顆細胞圍成？",
+    opts: ["兩顆", "四顆"], ok: 0,
+    fact: "氣孔由兩顆保衛細胞圍成，開合控制氣體進出。" }
 ];
 
 var hotspotsBySpec = {};
@@ -120,6 +150,7 @@ var state = {
   focus: 30, lamp: 72, mag: 100,
   panX: 0, panY: 0,
   qi: 0, correct: 0,
+  pred: [], predOk: 0, phase: "predict",
   hotspots: [],
   time: 0
 };
@@ -410,6 +441,32 @@ function screenToSpec(sx, sy){
   return { x: dx / scale + SPEC_SIZE / 2, y: dy / scale + SPEC_SIZE / 2 };
 }
 
+/* ---------------- 預測（PDAR 的 Plan） ---------------- */
+function showPredict(){
+  var q = currentQuest();
+  if (!q) return;
+  state.phase = "predict";
+  document.getElementById("pq").textContent = q.ask;
+  var box = document.getElementById("popts");
+  box.innerHTML = "";
+  q.opts.forEach(function(text, i){
+    var b = document.createElement("button");
+    b.textContent = text;
+    b.addEventListener("click", function(){ choosePredict(i); });
+    box.appendChild(b);
+  });
+  document.getElementById("predict").classList.add("on");
+}
+
+function choosePredict(i){
+  var q = currentQuest();
+  state.pred[state.qi] = i;
+  if (i === q.ok) state.predOk++;
+  document.getElementById("predict").classList.remove("on");
+  state.phase = "find";
+  tone(i === q.ok ? 660 : 380, 0.1);
+}
+
 /* ---------------- 出題 ---------------- */
 function currentQuest(){ return ALL_QUESTS[state.qi] || null; }
 
@@ -432,6 +489,7 @@ function refreshQuest(){
     setSpecimen(q.spec);
     toast("已切換到 " + SPECIMENS[q.spec].name, "");
   }
+  showPredict();
 }
 
 /* ---------------- 點擊判定 ---------------- */
@@ -472,13 +530,16 @@ function onTap(sx, sy){
   if (hit && hit.type === q.part){
     state.correct++;
     tone(880, 0.12); setTimeout(function(){ tone(1320, 0.14); }, 110);
-    toast("答對了：" + q.part, "ok");
+    var right = state.pred[state.qi] === q.ok;
+    toast((right ? "預測正確 · " : "預測不正確 · ") + q.fact, right ? "ok" : "", 2400);
     state.qi++;
-    if (state.qi >= ALL_QUESTS.length){
-      finish();
-    } else {
-      refreshQuest();
-    }
+    setTimeout(function(){
+      if (state.qi >= ALL_QUESTS.length){
+        finish();
+      } else {
+        refreshQuest();
+      }
+    }, 2500);
   } else if (hit){
     tone(220, 0.16, "square");
     toast("這是" + hit.type, "bad");
@@ -490,7 +551,9 @@ function onTap(sx, sy){
 
 function finish(){
   document.getElementById("qpart").textContent = "完成";
-  document.getElementById("dSub").textContent = "你找到了 " + state.correct + " / " + ALL_QUESTS.length + " 個構造。";
+  document.getElementById("dSub").textContent =
+    "找到 " + state.correct + " / " + ALL_QUESTS.length + " 個構造，預測正確 " +
+    state.predOk + " / " + ALL_QUESTS.length + "。";
   document.getElementById("done").classList.add("on");
   postScore();
 }
@@ -501,12 +564,12 @@ function postScore(){
 }
 
 var toastTimer = null;
-function toast(msg, kind){
+function toast(msg, kind, dur){
   var t = document.getElementById("toast");
   t.textContent = msg;
   t.className = "on " + (kind || "");
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(function(){ t.className = ""; }, 1100);
+  toastTimer = setTimeout(function(){ t.className = ""; }, dur || 1100);
 }
 
 /* ---------------- 介面 ---------------- */
@@ -548,7 +611,7 @@ function buildUI(){
   });
 
   document.getElementById("dAgain").addEventListener("click", function(){
-    state.correct = 0; state.qi = 0;
+    state.correct = 0; state.qi = 0; state.pred = []; state.predOk = 0;
     document.getElementById("done").classList.remove("on");
     refreshQuest();
   });
