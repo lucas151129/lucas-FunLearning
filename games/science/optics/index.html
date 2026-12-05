@@ -1,0 +1,693 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>光的折射與透鏡</title>
+<style>
+  :root{
+    --ink:#eaf3ff; --dim:#8ea3c4; --line:rgba(130,180,240,.16);
+    --cyan:#7fe6ff; --amber:#ffcb6b; --violet:#b48cff; --ok:#5ee0a0; --gold:#ffd257;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;overflow:hidden;background:#03060d;color:var(--ink);
+    font-family:-apple-system,'Segoe UI','Microsoft JhengHei','PingFang TC',system-ui,sans-serif}
+  canvas#scene{display:block;width:100%;height:100%;touch-action:none}
+
+  #hud{position:fixed;left:0;right:0;top:0;display:flex;align-items:center;gap:8px;
+    padding:10px 14px;z-index:5;pointer-events:none;
+    background:linear-gradient(180deg,rgba(3,6,13,.86),rgba(3,6,13,0))}
+  #hud > *{pointer-events:auto}
+  #tabs{display:flex;gap:6px}
+  .tab{min-height:40px;padding:0 14px;border-radius:10px;border:1px solid var(--line);
+    background:rgba(10,18,32,.75);color:var(--dim);font:inherit;font-size:12.5px;cursor:pointer}
+  .tab.on{color:#04121c;background:linear-gradient(#9be9ff,#58c0e0);border-color:#c9f2ff;font-weight:700}
+  #readout{margin-left:auto;display:flex;gap:14px;font-size:12px;color:var(--dim);white-space:nowrap}
+  #readout b{color:var(--ink);font-variant-numeric:tabular-nums}
+
+  #dock{position:fixed;left:0;right:0;bottom:0;display:flex;align-items:center;gap:14px;flex-wrap:nowrap;
+    padding:8px 14px 12px;z-index:5;background:linear-gradient(0deg,rgba(3,6,13,.92),rgba(3,6,13,0))}
+  .ctl{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--dim);white-space:nowrap}
+  .ctl input[type=range]{width:132px;accent-color:#7fe6ff}
+  .ctl b{color:var(--ink);min-width:46px;text-align:right;font-variant-numeric:tabular-nums}
+
+  #note{position:fixed;left:50%;bottom:64px;transform:translateX(-50%);font-size:12px;color:#8ea3c4;
+    padding:4px 12px;border-radius:8px;background:rgba(8,14,26,.6);opacity:0;transition:.2s;z-index:4}
+  #note.on{opacity:1}
+
+  @media (max-height:560px){
+    #hud{padding:6px 10px;gap:6px}
+    .tab{min-height:40px;padding:0 10px;font-size:11.5px}
+    #readout{gap:10px;font-size:11px}
+    #dock{gap:10px;padding:6px 10px 8px}
+    .ctl{font-size:11px}
+    .ctl input[type=range]{width:92px}
+    #note{bottom:54px;font-size:11px}
+  }
+  html.dsh-embed #hud{padding-left:100px}
+</style>
+</head>
+<body>
+<canvas id="scene"></canvas>
+
+<div id="hud">
+  <div id="tabs"></div>
+  <div id="readout"></div>
+</div>
+
+<div id="dock"></div>
+<div id="note"></div>
+
+<script src="../../vendor/three.min.js"></script>
+<script>
+(function(){
+"use strict";
+
+var canvas = document.getElementById("scene");
+var renderer, scene, camera, clock;
+var rayGroup, objGroup, imgGroup, lensGroup, prismGroup, mediumGroup;
+
+var MODE = "lens";           /* lens | refract */
+var visited = { lens: true, refract: false };
+var scored = false;
+var MAT = "block";           /* block | prism */
+
+var P = {
+  f: 1.6,          /* 焦距（world） */
+  u: 3.4,          /* 物距 */
+  h: 0.9,          /* 物高 */
+  n: 1.50,         /* 玻璃折射率 */
+  theta: 42        /* 入射角（度） */
+};
+
+var cam = { theta: 0.08, phi: 1.44, dist: 11.5, target: new THREE.Vector3(0, 0.05, 0) };
+
+/* ---------------- 材質工具 ---------------- */
+function lin(hex){
+  var c = new THREE.Color(hex);
+  if (THREE.sRGBEncoding) c.convertSRGBToLinear();
+  return c;
+}
+function glassMat(tint){
+  return new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    uniforms: { uTint: { value: new THREE.Color(tint || 0x6fd8ff) } },
+    vertexShader: "varying vec3 vN; varying vec3 vV; varying vec3 vP; void main(){ vN=normalize(normalMatrix*normal); vec4 mv=modelViewMatrix*vec4(position,1.0); vV=normalize(-mv.xyz); vP=position; gl_Position=projectionMatrix*mv; }",
+    fragmentShader: "uniform vec3 uTint; varying vec3 vN; varying vec3 vV; varying vec3 vP; void main(){ float f=pow(1.0-abs(dot(normalize(vN),normalize(vV))),2.0); vec3 base=uTint*0.12; vec3 col=mix(base, uTint*1.6, f); float a=0.08+f*0.55; gl_FragColor=vec4(col,a); }"
+  });
+}
+function rimMat(color){
+  return new THREE.ShaderMaterial({
+    transparent: true, side: THREE.BackSide, depthWrite: false, blending: THREE.AdditiveBlending,
+    uniforms: { uC: { value: new THREE.Color(color) }, uP: { value: 2.6 } },
+    vertexShader: "varying vec3 vN; varying vec3 vV; void main(){ vN=normalize(normalMatrix*normal); vec4 mv=modelViewMatrix*vec4(position,1.0); vV=normalize(-mv.xyz); gl_Position=projectionMatrix*mv; }",
+    fragmentShader: "uniform vec3 uC; uniform float uP; varying vec3 vN; varying vec3 vV; void main(){ float f=pow(1.0-abs(dot(normalize(vN),normalize(vV))),uP); gl_FragColor=vec4(uC*f, f*0.85); }"
+  });
+}
+
+/* ---------------- 場景 ---------------- */
+function init(){
+  renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, alpha: false });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setSize(window.innerWidth, window.innerHeight, false);
+  if (THREE.sRGBEncoding) renderer.outputEncoding = THREE.sRGBEncoding;
+  if (THREE.ACESFilmicToneMapping){
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.15;
+  }
+  renderer.setClearColor(0x03060d, 1);
+
+  scene = new THREE.Scene();
+  scene.fog = new THREE.Fog(0x03060d, 16, 30);
+
+  camera = new THREE.PerspectiveCamera(36, window.innerWidth / window.innerHeight, 0.1, 80);
+
+  scene.add(new THREE.AmbientLight(0xffffff, 0.30));
+  var key = new THREE.DirectionalLight(0xfff2e2, 1.15); key.position.set(-4, 6, 7); scene.add(key);
+  var fill = new THREE.DirectionalLight(0x86c8ff, 0.45); fill.position.set(6, 2, 5); scene.add(fill);
+  var rim = new THREE.DirectionalLight(0x74e4ff, 0.6); rim.position.set(0, 3, -7); scene.add(rim);
+
+  buildGrid();
+  buildBench();
+
+  rayGroup = new THREE.Group();   scene.add(rayGroup);
+  objGroup = new THREE.Group();   scene.add(objGroup);
+  imgGroup = new THREE.Group();   scene.add(imgGroup);
+  lensGroup = new THREE.Group();  scene.add(lensGroup);
+  prismGroup = new THREE.Group(); scene.add(prismGroup);
+  mediumGroup = new THREE.Group();scene.add(mediumGroup);
+
+  bindInput();
+  buildTabs();
+  buildDock();
+  rebuild();
+  onResize();
+  window.addEventListener("resize", onResize);
+  clock = new THREE.Clock();
+  animate();
+}
+
+function buildGrid(){
+  var g = new THREE.GridHelper(24, 48, 0x14304d, 0x0b1c2e);
+  g.position.y = -1.75;
+  g.material.transparent = true;
+  g.material.opacity = 0.20;
+  scene.add(g);
+}
+
+function buildBench(){
+  /* 光軸 */
+  var axis = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.006, 0.006, 14, 6),
+    new THREE.MeshBasicMaterial({ color: 0x2b4a6b, transparent: true, opacity: 0.8 })
+  );
+  axis.rotation.z = Math.PI / 2;
+  scene.add(axis);
+}
+
+/* ---------------- 光線 ---------------- */
+var RAY_R = 0.012;
+function ray(points, color, opts){
+  opts = opts || {};
+  var mat = new THREE.MeshBasicMaterial({
+    color: lin(color), transparent: true,
+    opacity: opts.opacity != null ? opts.opacity : 0.95,
+    blending: THREE.AdditiveBlending, depthWrite: false
+  });
+  for (var i = 0; i < points.length - 1; i++){
+    var a = points[i], b = points[i + 1];
+    var dir = new THREE.Vector3().subVectors(b, a);
+    var len = dir.length();
+    if (len < 1e-4) continue;
+    var geo = new THREE.CylinderGeometry(RAY_R * (opts.width || 1), RAY_R * (opts.width || 1), len, 7, 1, true);
+    var m = new THREE.Mesh(geo, mat);
+    m.position.copy(a).addScaledVector(dir, 0.5);
+    m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+    rayGroup.add(m);
+  }
+  /* 端點光點 */
+  if (opts.dot){
+    var dg = new THREE.SphereGeometry(RAY_R * 2.4, 12, 10);
+    var dm = new THREE.MeshBasicMaterial({ color: lin(color), transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending });
+    var d = new THREE.Mesh(dg, dm); d.position.copy(points[points.length - 1]);
+    rayGroup.add(d);
+  }
+}
+function dashed(points, color, opacity){
+  var mat = new THREE.LineDashedMaterial({
+    color: lin(color), dashSize: 0.09, gapSize: 0.07,
+    transparent: true, opacity: opacity == null ? 0.5 : opacity
+  });
+  for (var i = 0; i < points.length - 1; i++){
+    var geo = new THREE.BufferGeometry().setFromPoints([points[i], points[i + 1]]);
+    var line = new THREE.Line(geo, mat);
+    line.computeLineDistances();
+    rayGroup.add(line);
+  }
+}
+
+/* ---------------- 文字標籤 ---------------- */
+function makeLabel(text, color, size){
+  var c = document.createElement("canvas");
+  c.width = 128; c.height = 64;
+  var x = c.getContext("2d");
+  x.font = "600 44px 'Segoe UI', system-ui, sans-serif";
+  x.textAlign = "center"; x.textBaseline = "middle";
+  x.fillStyle = color || "#cfe8ff";
+  x.fillText(text, 64, 34);
+  var tex = new THREE.CanvasTexture(c);
+  if (THREE.sRGBEncoding) tex.encoding = THREE.sRGBEncoding;
+  var sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
+  sp.scale.set(size || 0.34, (size || 0.34) / 2, 1);
+  return sp;
+}
+
+/* ---------------- 角度弧 ---------------- */
+function angleArc(cx, cy, r, a0, a1, color){
+  var pts = [], n = 24;
+  for (var i = 0; i <= n; i++){
+    var a = a0 + (a1 - a0) * i / n;
+    pts.push(new THREE.Vector3(cx + Math.cos(a) * r, cy + Math.sin(a) * r, 0.01));
+  }
+  var geo = new THREE.BufferGeometry().setFromPoints(pts);
+  var line = new THREE.Line(geo, new THREE.LineBasicMaterial({
+    color: lin(color || 0x7fe6ff), transparent: true, opacity: 0.75 }));
+  rayGroup.add(line);
+}
+
+/* ---------------- 尺寸線 ---------------- */
+function dimLine(x1, x2, y, text, color){
+  if (!isFinite(x1) || !isFinite(x2) || Math.abs(x2 - x1) < 0.05) return;
+  var mid = (x1 + x2) / 2;
+  var len = Math.abs(x2 - x1);
+  var bar = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.005, 0.005, len, 5),
+    new THREE.MeshBasicMaterial({ color: lin(color), transparent: true, opacity: 0.6 })
+  );
+  bar.rotation.z = Math.PI / 2;
+  bar.position.set(mid, y, 0);
+  imgGroup.add(bar);
+  [x1, x2].forEach(function(x){
+    var tick = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.005, 0.005, 0.12, 5),
+      new THREE.MeshBasicMaterial({ color: lin(color), transparent: true, opacity: 0.6 })
+    );
+    tick.position.set(x, y, 0);
+    imgGroup.add(tick);
+  });
+  var lb = makeLabel(text, "#9fc4e6");
+  lb.position.set(mid, y - 0.16, 0);
+  lb.scale.set(0.56, 0.28, 1);
+  imgGroup.add(lb);
+}
+
+/* ---------------- 透鏡 ---------------- */
+function lensShape(biconvex){
+  var s = new THREE.Shape();
+  var H = 1.22, B = 0.30;   /* H：半高，B：中央厚度的一半 */
+  s.moveTo(0, -H);
+  if (biconvex){
+    s.quadraticCurveTo(B * 2.4, 0, 0, H);        /* 右表面 */
+    s.quadraticCurveTo(-B * 2.4, 0, 0, -H);      /* 左表面 */
+  } else {
+    s.quadraticCurveTo(-B * 1.6, 0, 0, H);       /* 凹面 */
+    s.quadraticCurveTo(B * 1.6, 0, 0, -H);
+  }
+  s.closePath();
+  return s;
+}
+function buildLens(){
+  while (lensGroup.children.length) lensGroup.remove(lensGroup.children[0]);
+  var convex = P.f > 0;
+  var geo = new THREE.ExtrudeGeometry(lensShape(convex), { depth: 0.10, bevelEnabled: true, bevelSize: 0.02, bevelThickness: 0.02, bevelSegments: 2, curveSegments: 24 });
+  geo.center();
+  var lens = new THREE.Mesh(geo, glassMat());
+  lensGroup.add(lens);
+
+  var rim = new THREE.Mesh(geo.clone(), rimMat(0x9beaff));
+  rim.scale.set(1.015, 1.015, 1.2);
+  lensGroup.add(rim);
+
+  /* 焦點標記與標籤 */
+  [{ x: -P.f, t: "F" }, { x: P.f, t: "F′" }].forEach(function(o){
+    if (!isFinite(o.x) || Math.abs(o.x) < 0.05) return;
+    var fm = new THREE.Mesh(new THREE.SphereGeometry(0.032, 10, 8),
+      new THREE.MeshBasicMaterial({ color: lin(0x5ee0a0) }));
+    fm.position.set(o.x, 0, 0);
+    lensGroup.add(fm);
+    var lb = makeLabel(o.t, "#7cf0b8");
+    lb.position.set(o.x, -0.22, 0);
+    lb.scale.set(0.52, 0.26, 1);
+    lensGroup.add(lb);
+  });
+}
+
+/* ---------------- 物件與像 ---------------- */
+function arrow(height, color, scale){
+  var g = new THREE.Group();
+  var bodyH = Math.max(0.02, Math.abs(height) * 0.74);
+  var body = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, bodyH, 10),
+    new THREE.MeshBasicMaterial({ color: lin(color) }));
+  body.position.y = bodyH / 2;
+  var head = new THREE.Mesh(new THREE.ConeGeometry(0.062, 0.16, 12),
+    new THREE.MeshBasicMaterial({ color: lin(color) }));
+  head.position.y = bodyH + 0.08;
+  g.add(body, head);
+  g.scale.set(scale || 1, (height < 0 ? -1 : 1) * (scale || 1), scale || 1);
+  return g;
+}
+
+function lensImage(){
+  var f = P.f, u = Math.max(0.25, P.u);
+  if (Math.abs(1 / f - 1 / u) < 1e-6) return { v: Infinity, m: Infinity };
+  var v = 1 / (1 / f - 1 / u);
+  var m = -v / u;
+  return { v: v, m: m };
+}
+
+function rebuildLens(){
+  while (objGroup.children.length) objGroup.remove(objGroup.children[0]);
+  while (imgGroup.children.length) imgGroup.remove(imgGroup.children[0]);
+  while (rayGroup.children.length) rayGroup.remove(rayGroup.children[0]);
+  buildLens();
+
+  var u = P.u, h = P.h, f = P.f;
+  var objX = -u;
+  var obj = arrow(h, 0xffcb6b, 1);
+  obj.position.set(objX, 0, 0);
+  objGroup.add(obj);
+
+  /* 三條主要光線 */
+  var yAtLens = h;
+  var pts1 = [new THREE.Vector3(objX, h, 0), new THREE.Vector3(0, h, 0)];
+  /* 平行光 → 過焦點 F' */
+  var dirX = f - 0, dirY = 0 - h;
+  var L = Math.hypot(dirX, dirY) || 1;
+  var far = 9;
+  var res0 = lensImage();
+  var clipX = (isFinite(res0.v) && res0.v > 0) ? Math.min(8.4, res0.v + 0.06) : 8.4;
+  var t1 = Math.min(far, (clipX - 0) / (dirX / L));
+  var p1end = new THREE.Vector3(0 + dirX / L * t1, h + dirY / L * t1, 0);
+  ray([pts1[0], pts1[1], p1end], 0x7fe6ff, { dot: false });
+
+  /* 過光心 → 不偏折 */
+  var dir2 = new THREE.Vector3(u, -h, 0).normalize();
+  var t2 = Math.min(9, (clipX - 0) / dir2.x);
+  var p2end = new THREE.Vector3(0, 0, 0).addScaledVector(dir2, t2);
+  ray([new THREE.Vector3(objX, h, 0), new THREE.Vector3(0, 0, 0), p2end], 0x9bd7ff, {});
+
+  /* 過前焦點 → 射出後平行光軸（僅凸透鏡且 u > f 時有意義） */
+  if (f > 0 && u > f + 0.05){
+    var frontF = new THREE.Vector3(-f, 0, 0);
+    var dir3 = new THREE.Vector3().subVectors(frontF, new THREE.Vector3(objX, h, 0));
+    var k = (0 - objX) / dir3.x;
+    var y3 = h + dir3.y * k;
+    if (Math.abs(y3) < 1.45){
+      ray([new THREE.Vector3(objX, h, 0), new THREE.Vector3(0, y3, 0), new THREE.Vector3(clipX, y3, 0)], 0x8ad7ff, {});
+    }
+  }
+
+  var res = lensImage();
+  var readout = document.getElementById("readout");
+  if (!isFinite(res.v)){
+    readout.innerHTML = '<span>u = <b>' + u.toFixed(2) + '</b></span><span>光線平行射出，不成像</span>';
+    return;
+  }
+
+  var imgX = res.v;
+  var imgH = res.m * h;
+  var isReal = imgX > 0;
+  var img = arrow(imgH, isReal ? 0x5ee0a0 : 0xb48cff, 1);
+  img.position.set(imgX, 0, 0);
+  imgGroup.add(img);
+
+  if (!isReal){
+    /* 虛像：用虛線把光線反延長到像的位置 */
+    dashed([new THREE.Vector3(imgX, imgH, 0), new THREE.Vector3(0, h, 0)], 0xb48cff, 0.5);
+    dashed([new THREE.Vector3(imgX, imgH, 0), new THREE.Vector3(0, 0, 0)], 0xb48cff, 0.35);
+  }
+
+  /* 尺寸線：u 與 v */
+  dimLine(objX, 0, -1.05, "u " + u.toFixed(2), 0x8fb8e0);
+  dimLine(0, Math.min(imgX, 8.2), -1.05, "v " + Math.abs(imgX).toFixed(2), isReal ? 0x5ee0a0 : 0xb48cff);
+
+  /* 實像時加一塊接收屏 */
+  if (isReal && imgX < 8.2){
+    var sw = Math.max(0.6, Math.abs(imgH) * 1.8 + 0.4);
+    var screen = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.02, sw),
+      new THREE.MeshBasicMaterial({ color: 0x9fd8ff, transparent: true, opacity: 0.12, side: THREE.DoubleSide })
+    );
+    screen.position.set(imgX + 0.12, 0, 0);
+    imgGroup.add(screen);
+  }
+
+  readout.innerHTML =
+    '<span>u = <b>' + u.toFixed(2) + '</b></span>' +
+    '<span>v = <b>' + (Math.abs(imgX)).toFixed(2) + '</b>' + (isReal ? '（實像）' : '（虛像）') + '</span>' +
+    '<span>m = <b>' + Math.abs(res.m).toFixed(2) + '×</b></span>' +
+    '<span>' + (P.f > 0 ? '凸透鏡' : '凹透鏡') + '</span>';
+}
+
+/* ---------------- 折射 ---------------- */
+function rebuildRefract(){
+  while (rayGroup.children.length) rayGroup.remove(rayGroup.children[0]);
+  while (prismGroup.children.length) prismGroup.remove(prismGroup.children[0]);
+  while (mediumGroup.children.length) mediumGroup.remove(mediumGroup.children[0]);
+  while (objGroup.children.length) objGroup.remove(objGroup.children[0]);
+  while (imgGroup.children.length) imgGroup.remove(imgGroup.children[0]);
+  lensGroup.visible = false;
+
+  var th = P.theta * Math.PI / 180;
+  var n1 = 1.0, n2 = P.n;
+
+  if (MAT === "block"){
+    /* 玻璃磚：左右兩面，光線斜入後側移射出 */
+    var BW = 1.2, BH = 2.8;          /* 厚 1.2、高 2.8 */
+    var xL = -BW / 2, xR = BW / 2;
+    var block = new THREE.Mesh(new THREE.BoxGeometry(BW, BH, 0.9), glassMat(0x8fdcff));
+    block.position.set(0, 0, 0);
+    mediumGroup.add(block);
+    var rim = new THREE.Mesh(new THREE.BoxGeometry(BW + 0.02, BH + 0.02, 0.94), rimMat(0x9beaff));
+    mediumGroup.add(rim);
+
+    /* 入射點固定在左面 y=0.7，光源位置依角度反推 */
+    var hitY = 0.7;
+    var back = 2.6;
+    var origin = new THREE.Vector3(xL - Math.cos(th) * back, hitY - Math.sin(th) * back, 0);
+    var hit = new THREE.Vector3(xL, hitY, 0);
+
+    ray([origin, hit], 0x9fe6ff, { dot: true });
+
+    /* 入射點法線（虛線，沿 x） */
+    dashed([new THREE.Vector3(xL, hitY - 0.9, 0), new THREE.Vector3(xL, hitY + 0.9, 0)], 0x5b7ba8, 0.5);
+
+    var sin2 = n1 * Math.sin(th) / n2;
+    if (sin2 <= 1){
+      var th2 = Math.asin(sin2);
+      /* 在玻璃內前進到右面 */
+      var tIn = BW / Math.cos(th2);
+      var exitP = new THREE.Vector3(xR, hitY + Math.tan(th2) * BW, 0);
+      ray([hit, exitP], 0xffd257, { dot: true });
+
+      /* 右面法線 */
+      dashed([new THREE.Vector3(xR, exitP.y - 0.9, 0), new THREE.Vector3(xR, exitP.y + 0.9, 0)], 0x5b7ba8, 0.5);
+
+      /* 射出：回到 air，方向與入射平行（側移） */
+      var outDir = new THREE.Vector3(Math.cos(th), Math.sin(th), 0);
+      ray([exitP, exitP.clone().addScaledVector(outDir, 2.4)], 0x9fe6ff, { dot: true });
+
+      /* 入射延長線（虛線）顯示側移量 */
+      dashed([hit, hit.clone().addScaledVector(new THREE.Vector3(Math.cos(th), Math.sin(th), 0), 3.6)], 0x4a6f96, 0.45);
+    } else {
+      var dr = new THREE.Vector3(Math.cos(th), -Math.sin(th), 0);
+      ray([hit, hit.clone().addScaledVector(dr, 3.0)], 0x4a7ba8, { opacity: 0.5, width: 0.8 });
+    }
+
+    /* 角度弧（θ₁ 在入射側，θ₂ 在玻璃內） */
+    angleArc(hit.x, hit.y, 0.58, Math.PI + th, Math.PI, 0x7fe6ff);
+    if (sin2 <= 1) angleArc(hit.x, hit.y, 0.40, 0, Math.asin(sin2), 0xffd257);
+
+    document.getElementById("readout").innerHTML =
+      '<span>θ₁ = <b>' + P.theta + '°</b></span>' +
+      (sin2 <= 1
+        ? '<span>θ₂ = <b>' + (Math.asin(sin2) * 180 / Math.PI).toFixed(1) + '°</b></span>' +
+          '<span>n = <b>' + n2.toFixed(2) + '</b></span>'
+        : '<span>全反射</span>');
+  } else {
+    /* 三稜鏡：等邊三角形，白光入射後在兩個面各折射一次 */
+    var R = 1.55;
+    var V = {
+      A: new THREE.Vector2(0, R * 0.92),          /* 頂 */
+      B: new THREE.Vector2(R * 0.80, -R * 0.46),  /* 右下 */
+      C: new THREE.Vector2(-R * 0.80, -R * 0.46)  /* 左下 */
+    };
+    var tri = new THREE.Shape();
+    tri.moveTo(V.A.x, V.A.y);
+    tri.lineTo(V.B.x, V.B.y);
+    tri.lineTo(V.C.x, V.C.y);
+    tri.closePath();
+    var geo = new THREE.ExtrudeGeometry(tri, { depth: 0.6, bevelEnabled: false });
+    geo.center();
+    var prism = new THREE.Mesh(geo, glassMat(0x9fe8ff));
+    prismGroup.add(prism);
+    var prim = new THREE.Mesh(geo.clone(), rimMat(0xbfeeff));
+    prim.scale.set(1.015, 1.015, 1.15);
+    prismGroup.add(prim);
+
+    /* 入射：從左下方射向左面（C→A），交點固定在面中間偏上 */
+    var inDir = new THREE.Vector2(Math.cos(0.30), Math.sin(0.30));
+    var hitA = new THREE.Vector2().addVectors(V.C, V.A).multiplyScalar(0.5);  /* 左面中點 */
+    var startP = new THREE.Vector2(hitA.x - inDir.x * 3.0, hitA.y - inDir.y * 3.0);
+    ray([new THREE.Vector3(startP.x, startP.y, 0), new THREE.Vector3(hitA.x, hitA.y, 0)], 0xffffff, { dot: true });
+
+    /* 左面法線（指向玻璃外，即左下方） */
+    var edgeCA = new THREE.Vector2().subVectors(V.A, V.C).normalize();
+    var nL = new THREE.Vector2(-edgeCA.y, edgeCA.x);      /* 其中一個法線 */
+    if (nL.dot(inDir) > 0) nL.negate();                    /* 取與入射反向的一側 */
+
+    function refract2(d, n, eta){
+      /* 回傳折射方向；全反射回傳 null */
+      var cosi = -n.dot(d);
+      var k = 1 - eta * eta * (1 - cosi * cosi);
+      if (k < 0) return null;
+      return d.clone().multiplyScalar(eta).add(n.clone().multiplyScalar(eta * cosi - Math.sqrt(k))).normalize();
+    }
+    function hitFace(p, d, a, b){
+      var e = new THREE.Vector2().subVectors(b, a);
+      var den = d.x * e.y - d.y * e.x;
+      if (Math.abs(den) < 1e-6) return null;
+      var diff = new THREE.Vector2().subVectors(a, p);
+      var t = (diff.x * e.y - diff.y * e.x) / den;
+      var u = (diff.x * d.y - diff.y * d.x) / den;
+      if (t <= 1e-4 || u < 0 || u > 1) return null;
+      return { p: p.clone().addScaledVector(d, t), t: t };
+    }
+
+    var colors = [0xff5a5a, 0xff9a3d, 0xffe14d, 0x5ee08a, 0x4dc4ff, 0x7a6bff, 0xc06bff];
+    var nBase = P.n;
+    var exitFace = [V.A, V.B];
+    var entryFace = [V.C, V.A];
+
+    colors.forEach(function(c, i){
+      var nn = nBase - 0.015 + i * 0.005;      /* 紅 n 小、紫 n 大 */
+      var d1 = refract2(inDir.clone(), nL.clone(), 1 / nn);
+      if (!d1){ return; }
+      var innerStart = hitA.clone().addScaledVector(d1, 0.002);
+      var h2 = hitFace(innerStart, d1, exitFace[0], exitFace[1]);
+      if (!h2){ return; }
+      ray([new THREE.Vector3(hitA.x, hitA.y, 0), new THREE.Vector3(h2.p.x, h2.p.y, 0)], c, { opacity: 0.9, width: 0.9 });
+
+      /* 出射：右面法線 */
+      var edgeAB = new THREE.Vector2().subVectors(V.B, V.A).normalize();
+      var nR = new THREE.Vector2(-edgeAB.y, edgeAB.x);
+      if (nR.dot(d1) > 0) nR.negate();
+      var d2 = refract2(d1.clone(), nR.clone(), nn);
+      if (!d2){ return; }
+      var out = new THREE.Vector3(h2.p.x + d2.x * 3.4, h2.p.y + d2.y * 3.4, 0);
+      ray([new THREE.Vector3(h2.p.x, h2.p.y, 0), out], c, { opacity: 0.95, width: 1.0, dot: true });
+    });
+    document.getElementById("readout").innerHTML =
+      '<span>n = <b>' + nBase.toFixed(2) + '</b></span><span>白光色散</span>';
+  }
+}
+
+/* ---------------- 模式切換 ---------------- */
+function rebuild(){
+  lensGroup.visible = (MODE === "lens");
+  if (MODE === "lens") { rebuildLens(); }
+  else { rebuildRefract(); }
+  layoutCamera();
+}
+
+function buildTabs(){
+  var box = document.getElementById("tabs");
+  [{ id:"lens", zh:"透鏡成像" }, { id:"refract", zh:"折射" }].forEach(function(t){
+    var b = document.createElement("button");
+    b.className = "tab" + (t.id === MODE ? " on" : "");
+    b.textContent = t.zh;
+    b.addEventListener("click", function(){
+      MODE = t.id;
+      visited[t.id] = true;
+      if (visited.lens && visited.refract && !scored){
+        scored = true;
+        if (window.parent && window.parent !== window){
+          try { parent.postMessage({ type: "game-score", score: 1 }, location.origin); } catch(e){}
+        }
+      }
+      [].forEach.call(box.children, function(c){ c.classList.remove("on"); });
+      b.classList.add("on");
+      buildDock();
+      rebuild();
+    });
+    box.appendChild(b);
+  });
+}
+
+/* ---------------- 控制條 ---------------- */
+function buildDock(){
+  var dock = document.getElementById("dock");
+  dock.innerHTML = "";
+  if (MODE === "lens"){
+    addSlider(dock, "焦距 f", 0.6, 3.2, 0.05, P.f, function(v){ P.f = v; rebuildLens(); });
+    addSlider(dock, "物距 u", 0.6, 6.0, 0.05, P.u, function(v){ P.u = v; rebuildLens(); });
+    addSlider(dock, "物高", 0.3, 1.2, 0.05, P.h, function(v){ P.h = v; rebuildLens(); });
+  } else {
+    var matBtn = document.createElement("button");
+    matBtn.className = "tab";
+    matBtn.style.minWidth = "88px";
+    matBtn.textContent = (MAT === "block" ? "玻璃磚" : "三稜鏡");
+    matBtn.addEventListener("click", function(){
+      MAT = (MAT === "block" ? "prism" : "block");
+      matBtn.textContent = (MAT === "block" ? "玻璃磚" : "三稜鏡");
+      rebuildRefract();
+    });
+    dock.appendChild(matBtn);
+    addSlider(dock, "折射率 n", 1.0, 1.9, 0.01, P.n, function(v){ P.n = v; rebuildRefract(); });
+    if (MAT === "block") addSlider(dock, "入射角 θ₁", 0, 85, 1, P.theta, function(v){ P.theta = v; rebuildRefract(); });
+  }
+}
+function addSlider(parent, label, min, max, step, value, onInput){
+  var wrap = document.createElement("div");
+  wrap.className = "ctl";
+  var lab = document.createElement("span"); lab.textContent = label;
+  var inp = document.createElement("input");
+  inp.type = "range"; inp.min = min; inp.max = max; inp.step = step; inp.value = value;
+  var out = document.createElement("b"); out.textContent = Number(value).toFixed(step < 0.1 ? 2 : 0);
+  inp.addEventListener("input", function(){
+    var v = +inp.value;
+    out.textContent = step < 0.1 ? v.toFixed(2) : String(Math.round(v));
+    onInput(v);
+  });
+  wrap.appendChild(lab); wrap.appendChild(inp); wrap.appendChild(out);
+  parent.appendChild(wrap);
+}
+
+/* ---------------- 相機 ---------------- */
+function layoutCamera(){
+  var aspect = window.innerWidth / window.innerHeight;
+  var w = MODE === "lens" ? 9.2 : 7.6;
+  var h = 5.0;
+  var vFov = 36 * Math.PI / 180;
+  var dH = (h / 2) / Math.tan(vFov / 2);
+  var dW = (w / 2) / (Math.tan(vFov / 2) * Math.max(0.5, aspect));
+  cam.dist = Math.max(dH, dW) * 1.02;
+  cam.target.set(0.35, 0.1, 0);
+  applyCamera();
+}
+function applyCamera(){
+  var t = cam.target;
+  camera.position.set(
+    t.x + cam.dist * Math.sin(cam.phi) * Math.sin(cam.theta),
+    t.y + cam.dist * Math.cos(cam.phi),
+    t.z + cam.dist * Math.sin(cam.phi) * Math.cos(cam.theta)
+  );
+  camera.lookAt(t);
+}
+function onResize(){
+  renderer.setSize(window.innerWidth, window.innerHeight, false);
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  layoutCamera();
+}
+
+/* ---------------- 輸入 ---------------- */
+function bindInput(){
+  var down = false, moved = false, last = { x: 0, y: 0 };
+  canvas.addEventListener("pointerdown", function(e){
+    down = true; moved = false; last.x = e.clientX; last.y = e.clientY;
+  });
+  canvas.addEventListener("pointermove", function(e){
+    if (!down) return;
+    var dx = e.clientX - last.x, dy = e.clientY - last.y;
+    if (Math.abs(dx) + Math.abs(dy) > 4) moved = true;
+    cam.theta -= dx * 0.005;
+    cam.phi = Math.min(Math.PI - 0.5, Math.max(0.7, cam.phi - dy * 0.004));
+    applyCamera();
+    last.x = e.clientX; last.y = e.clientY;
+  });
+  canvas.addEventListener("pointerup", function(){ down = false; });
+  canvas.addEventListener("wheel", function(e){
+    e.preventDefault();
+    cam.dist = Math.min(26, Math.max(5, cam.dist * (1 + Math.sign(e.deltaY) * 0.08)));
+    applyCamera();
+  }, { passive: false });
+}
+
+function animate(){
+  requestAnimationFrame(animate);
+  var t = clock ? clock.getElapsedTime() : 0;
+  /* 讓玻璃邊緣微微呼吸，避免完全靜止 */
+  lensGroup.children.forEach(function(c, i){
+    if (c.material && c.material.uniforms && c.material.uniforms.uP){
+      c.material.uniforms.uP.value = 2.4 + Math.sin(t * 1.2) * 0.2;
+    }
+  });
+  renderer.render(scene, camera);
+}
+
+init();
+})();
+</script>
+</body>
+</html>

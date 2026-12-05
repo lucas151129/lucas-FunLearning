@@ -58,6 +58,16 @@ const GAMES = [
     entry: "games/physics/solar/index.html",
   },
   {
+    id: "phy-optics",
+    category: "physics",
+    title: "光的折射與透鏡",
+    level: "middle",
+    blurb: "拖動焦距與物距，看實像與虛像怎樣形成；切到折射，看光線入玻璃磚與三稜鏡的偏折。",
+    maxScore: 1,
+    icon: "assets/games/phy-optics.png?v=1",
+    entry: "games/science/optics/index.html",
+  },
+  {
     id: "phy-momentum",
     category: "physics",
     title: "動量碰撞模擬器",
