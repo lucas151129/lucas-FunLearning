@@ -24,12 +24,23 @@
   .tab.on{color:#04121c;background:linear-gradient(#9be9ff,#58c0e0);border-color:#c9f2ff;font-weight:700}
   #readout{margin-left:auto;display:flex;gap:14px;font-size:12px;color:var(--dim);white-space:nowrap}
   #readout b{color:var(--ink);font-variant-numeric:tabular-nums}
+  #readout .tag{display:none}
+  @media (max-width:900px){ #readout .tag{display:inline} }
 
   #dock{position:fixed;left:0;right:0;bottom:0;display:flex;align-items:center;gap:14px;flex-wrap:nowrap;
     padding:8px 14px 12px;z-index:5;background:linear-gradient(0deg,rgba(3,6,13,.92),rgba(3,6,13,0))}
   .ctl{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--dim);white-space:nowrap}
   .ctl input[type=range]{width:132px;accent-color:#7fe6ff}
   .ctl b{color:var(--ink);min-width:46px;text-align:right;font-variant-numeric:tabular-nums}
+
+  #casebar{position:fixed;left:0;right:0;top:54px;display:flex;align-items:center;gap:8px;
+    padding:0 14px;z-index:5;pointer-events:none;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+  #casebar::-webkit-scrollbar{display:none}
+  #casebar > *{pointer-events:auto}
+  .case{min-height:40px;padding:0 11px;border-radius:8px;border:1px solid var(--line);
+    background:rgba(10,18,32,.7);color:var(--dim);font:inherit;font-size:11.5px;cursor:pointer;white-space:nowrap}
+  .case.on{color:#06121c;background:linear-gradient(#ffe08a,#e0a92e);border-color:#ffeab8;font-weight:700}
+  #cap{margin-left:auto;font-size:11.5px;color:var(--gold);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
   #note{position:fixed;left:50%;bottom:64px;transform:translateX(-50%);font-size:12px;color:#8ea3c4;
     padding:4px 12px;border-radius:8px;background:rgba(8,14,26,.6);opacity:0;transition:.2s;z-index:4}
@@ -43,6 +54,9 @@
     .ctl{font-size:11px}
     .ctl input[type=range]{width:92px}
     #note{bottom:54px;font-size:11px}
+    #casebar{top:46px;gap:5px;padding:0 10px}
+    .case{min-height:40px;padding:0 8px;font-size:10.5px}
+    #cap{display:none}
   }
   html.dsh-embed #hud{padding-left:100px}
 </style>
@@ -55,6 +69,7 @@
   <div id="readout"></div>
 </div>
 
+<div id="casebar"><div id="cases" style="display:flex;gap:6px"></div><div id="cap"></div></div>
 <div id="dock"></div>
 <div id="note"></div>
 
@@ -139,6 +154,7 @@ function init(){
 
   bindInput();
   buildTabs();
+  buildCases();
   buildDock();
   rebuild();
   onResize();
@@ -222,6 +238,48 @@ function makeLabel(text, color, size){
   return sp;
 }
 
+/* ---------------- 雷射筆 ---------------- */
+var _glowTex = null;
+function glowTexture(){
+  if (_glowTex) return _glowTex;
+  var c = document.createElement("canvas");
+  c.width = c.height = 64;
+  var x = c.getContext("2d");
+  var g = x.createRadialGradient(32, 32, 2, 32, 32, 31);
+  g.addColorStop(0, "rgba(255,140,150,0.95)");
+  g.addColorStop(0.35, "rgba(255,90,110,0.45)");
+  g.addColorStop(1, "rgba(255,90,110,0)");
+  x.fillStyle = g;
+  x.fillRect(0, 0, 64, 64);
+  _glowTex = new THREE.CanvasTexture(c);
+  if (THREE.sRGBEncoding) _glowTex.encoding = THREE.sRGBEncoding;
+  return _glowTex;
+}
+function laserAt(pos, dir){
+  var g = new THREE.Group();
+  var bodyMat = new THREE.MeshStandardMaterial({ color: 0x2b3446, roughness: 0.35, metalness: 0.75 });
+  var body = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.062, 0.78, 16), bodyMat);
+  body.position.y = -0.39;
+  var head = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.058, 0.14, 16),
+    new THREE.MeshStandardMaterial({ color: 0x151b26, roughness: 0.5, metalness: 0.6 }));
+  head.position.y = 0.05;
+  var tip = new THREE.Mesh(new THREE.SphereGeometry(0.042, 14, 10),
+    new THREE.MeshBasicMaterial({ color: lin(0xff4d5e) }));
+  tip.position.y = 0.13;
+  g.add(body, head, tip);
+  var glow = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: glowTexture(), transparent: true, opacity: 0.85,
+    blending: THREE.AdditiveBlending, depthWrite: false
+  }));
+  glow.position.y = 0.15;
+  glow.scale.set(0.42, 0.42, 1);
+  g.add(glow);
+  g.position.copy(pos);
+  g.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().normalize());
+  rayGroup.add(g);
+  return g;
+}
+
 /* ---------------- 角度弧 ---------------- */
 function angleArc(cx, cy, r, a0, a1, color){
   var pts = [], n = 24;
@@ -288,7 +346,18 @@ function buildLens(){
   rim.scale.set(1.015, 1.015, 1.2);
   lensGroup.add(rim);
 
-  /* 焦點標記與標籤 */
+  /* 焦點與 2F 標記 */
+  [{ x: -2 * P.f, t: "2F" }, { x: 2 * P.f, t: "2F′" }].forEach(function(o){
+    if (!isFinite(o.x) || Math.abs(o.x) < 0.05) return;
+    var d2 = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 6),
+      new THREE.MeshBasicMaterial({ color: lin(0x5b8fbf) }));
+    d2.position.set(o.x, 0, 0);
+    lensGroup.add(d2);
+    var l2 = makeLabel(o.t, "#7fb6e0", 0.8);
+    l2.position.set(o.x, -0.22, 0);
+    l2.scale.set(0.44, 0.22, 1);
+    lensGroup.add(l2);
+  });
   [{ x: -P.f, t: "F" }, { x: P.f, t: "F′" }].forEach(function(o){
     if (!isFinite(o.x) || Math.abs(o.x) < 0.05) return;
     var fm = new THREE.Mesh(new THREE.SphereGeometry(0.032, 10, 8),
@@ -369,8 +438,9 @@ function rebuildLens(){
 
   var res = lensImage();
   var readout = document.getElementById("readout");
+  syncCase();
   if (!isFinite(res.v)){
-    readout.innerHTML = '<span>u = <b>' + u.toFixed(2) + '</b></span><span>光線平行射出，不成像</span>';
+    readout.innerHTML = '<span>u = <b>' + u.toFixed(2) + '</b>（= f）</span><span style="color:#ffd257">光線平行射出，不成像</span>';
     return;
   }
 
@@ -406,7 +476,8 @@ function rebuildLens(){
     '<span>u = <b>' + u.toFixed(2) + '</b></span>' +
     '<span>v = <b>' + (Math.abs(imgX)).toFixed(2) + '</b>' + (isReal ? '（實像）' : '（虛像）') + '</span>' +
     '<span>m = <b>' + Math.abs(res.m).toFixed(2) + '×</b></span>' +
-    '<span>' + (P.f > 0 ? '凸透鏡' : '凹透鏡') + '</span>';
+    '<span>' + (P.f > 0 ? '凸透鏡' : '凹透鏡') + '</span>' +
+    '<span class="tag" style="color:#ffd257">' + (caseOf() ? caseOf().tag : '縮小 · 正立 · 虛像') + '</span>';
 }
 
 /* ---------------- 折射 ---------------- */
@@ -437,6 +508,7 @@ function rebuildRefract(){
     var origin = new THREE.Vector3(xL - Math.cos(th) * back, hitY - Math.sin(th) * back, 0);
     var hit = new THREE.Vector3(xL, hitY, 0);
 
+    laserAt(origin, new THREE.Vector3(Math.cos(th), Math.sin(th), 0));
     ray([origin, hit], 0x9fe6ff, { dot: true });
 
     /* 入射點法線（虛線，沿 x） */
@@ -474,6 +546,57 @@ function rebuildRefract(){
         ? '<span>θ₂ = <b>' + (Math.asin(sin2) * 180 / Math.PI).toFixed(1) + '°</b></span>' +
           '<span>n = <b>' + n2.toFixed(2) + '</b></span>'
         : '<span>全反射</span>');
+  } else if (MAT === "semi"){
+    /* 半圓玻璃磚：平直面在 x=0，玻璃在左；光線由曲面射向圓心 */
+    var R = 1.55;
+    var shape = new THREE.Shape();
+    shape.moveTo(0, -R);
+    shape.absarc(0, 0, R, -Math.PI / 2, Math.PI / 2, true);
+    shape.lineTo(0, -R);
+    var geo = new THREE.ExtrudeGeometry(shape, { depth: 0.55, bevelEnabled: false });
+    geo.center();
+    var half = new THREE.Mesh(geo, glassMat(0x9fe8ff));
+    mediumGroup.add(half);
+    var prim2 = new THREE.Mesh(geo.clone(), rimMat(0xbfeeff));
+    prim2.scale.set(1.01, 1.01, 1.1);
+    mediumGroup.add(prim2);
+
+    var dir = new THREE.Vector3(Math.cos(th), Math.sin(th), 0);
+    var entry = new THREE.Vector3(-R * Math.cos(th), -R * Math.sin(th), 0);
+    var startP2 = entry.clone().addScaledVector(dir, -1.25);
+    laserAt(startP2, dir);
+    ray([startP2, entry, new THREE.Vector3(0, 0, 0)], 0xc8f2ff, { dot: false });
+
+    /* 平直面法線（沿 x） */
+    dashed([new THREE.Vector3(-0.9, 0, 0), new THREE.Vector3(1.1, 0, 0)], 0x5b7ba8, 0.45);
+
+    var sinIn = n1 * Math.sin(th) / n2;        /* 玻璃到空氣：n1=n2(glass), n2=1 */
+    var sinOut = n2 * Math.sin(th);
+    var critical = Math.asin(1 / n2) * 180 / Math.PI;
+
+    if (sinOut <= 1){
+      var th2 = Math.asin(sinOut);
+      var outDir = new THREE.Vector3(Math.cos(th2), Math.sin(th2), 0);
+      ray([new THREE.Vector3(0, 0, 0), outDir.clone().multiplyScalar(3.2)], 0xffd257, { dot: true });
+      var refl = new THREE.Vector3(-Math.cos(th), Math.sin(th), 0);
+      ray([new THREE.Vector3(0, 0, 0), refl.clone().multiplyScalar(2.2)], 0x4a7ba8, { opacity: 0.4, width: 0.7 });
+      angleArc(0, 0, 0.56, Math.PI + 0, Math.PI + th, 0xc8f2ff);
+      angleArc(0, 0, 0.42, 0, th2, 0xffd257);
+      document.getElementById("readout").innerHTML =
+        '<span>θ₁ = <b>' + P.theta + '°</b></span>' +
+        '<span>θ₂ = <b>' + (th2 * 180 / Math.PI).toFixed(1) + '°</b></span>' +
+        '<span>臨界角 <b>' + critical.toFixed(1) + '°</b></span>' +
+        '<span>n = <b>' + n2.toFixed(2) + '</b></span>';
+    } else {
+      var refl2 = new THREE.Vector3(-Math.cos(th), Math.sin(th), 0);
+      ray([new THREE.Vector3(0, 0, 0), refl2.clone().multiplyScalar(2.6)], 0xffb54d, { dot: true, width: 1.2 });
+      angleArc(0, 0, 0.56, Math.PI + 0, Math.PI + th, 0xffb54d);
+      document.getElementById("readout").innerHTML =
+        '<span>θ₁ = <b>' + P.theta + '°</b></span>' +
+        '<span style="color:#ffb54d">全反射</span>' +
+        '<span>臨界角 <b>' + critical.toFixed(1) + '°</b></span>' +
+        '<span>n = <b>' + n2.toFixed(2) + '</b></span>';
+    }
   } else {
     /* 三稜鏡：等邊三角形，白光入射後在兩個面各折射一次 */
     var R = 1.55;
@@ -499,6 +622,7 @@ function rebuildRefract(){
     var inDir = new THREE.Vector2(Math.cos(0.30), Math.sin(0.30));
     var hitA = new THREE.Vector2().addVectors(V.C, V.A).multiplyScalar(0.5);  /* 左面中點 */
     var startP = new THREE.Vector2(hitA.x - inDir.x * 3.0, hitA.y - inDir.y * 3.0);
+    laserAt(new THREE.Vector3(startP.x, startP.y, 0), new THREE.Vector3(inDir.x, inDir.y, 0));
     ray([new THREE.Vector3(startP.x, startP.y, 0), new THREE.Vector3(hitA.x, hitA.y, 0)], 0xffffff, { dot: true });
 
     /* 左面法線（指向玻璃外，即左下方） */
@@ -552,9 +676,55 @@ function rebuildRefract(){
   }
 }
 
+/* ---------------- 透鏡五個情境 ---------------- */
+var CASES = [
+  { id: "lt1", label: "u < f",     k: 0.60, tag: "放大 · 正立 · 虛像", cap: "u < f：放大、正立、虛像（放大鏡）" },
+  { id: "eq1", label: "u = f",     k: 1.00, tag: "不成像", cap: "u = f：折射光線平行射出，不成像" },
+  { id: "mid", label: "f < u < 2f",k: 1.50, tag: "放大 · 倒立 · 實像", cap: "f < u < 2f：放大、倒立、實像（投影機）" },
+  { id: "eq2", label: "u = 2f",    k: 2.00, tag: "等大 · 倒立 · 實像", cap: "u = 2f：與物同大小、倒立、實像（影印機）" },
+  { id: "gt2", label: "u > 2f",    k: 3.00, tag: "縮小 · 倒立 · 實像", cap: "u > 2f：縮小、倒立、實像（相機）" }
+];
+function caseOf(){
+  if (P.f < 0) return null;
+  var r = P.u / P.f;
+  if (r < 0.94) return CASES[0];
+  if (r < 1.06) return CASES[1];
+  if (r < 1.94) return CASES[2];
+  if (r < 2.06) return CASES[3];
+  return CASES[4];
+}
+function buildCases(){
+  var box = document.getElementById("cases");
+  box.innerHTML = "";
+  CASES.forEach(function(c){
+    var b = document.createElement("button");
+    b.className = "case";
+    b.textContent = c.label;
+    b.addEventListener("click", function(){
+      P.f = Math.max(0.6, Math.abs(P.f));
+      P.u = +(c.k * P.f).toFixed(2);
+      buildDock();
+      rebuildLens();
+    });
+    box.appendChild(b);
+  });
+}
+function syncCase(){
+  var box = document.getElementById("cases");
+  if (!box) return;
+  var c = caseOf();
+  [].forEach.call(box.children, function(el, i){
+    el.classList.toggle("on", !!c && CASES[i].id === c.id);
+  });
+  var cap = document.getElementById("cap");
+  if (cap) cap.textContent = c ? c.cap : "凹透鏡：恆為縮小、正立、虛像";
+}
+
 /* ---------------- 模式切換 ---------------- */
 function rebuild(){
   lensGroup.visible = (MODE === "lens");
+  var cb = document.getElementById("casebar");
+  if (cb) cb.style.display = (MODE === "lens" ? "flex" : "none");
   if (MODE === "lens") { rebuildLens(); }
   else { rebuildRefract(); }
   layoutCamera();
@@ -596,15 +766,16 @@ function buildDock(){
     var matBtn = document.createElement("button");
     matBtn.className = "tab";
     matBtn.style.minWidth = "88px";
-    matBtn.textContent = (MAT === "block" ? "玻璃磚" : "三稜鏡");
+    var MATNAME = { block: "玻璃磚", semi: "半圓玻璃", prism: "三稜鏡" };
+    matBtn.textContent = MATNAME[MAT];
     matBtn.addEventListener("click", function(){
-      MAT = (MAT === "block" ? "prism" : "block");
-      matBtn.textContent = (MAT === "block" ? "玻璃磚" : "三稜鏡");
+      MAT = (MAT === "block" ? "semi" : (MAT === "semi" ? "prism" : "block"));
+      matBtn.textContent = MATNAME[MAT];
       rebuildRefract();
     });
     dock.appendChild(matBtn);
     addSlider(dock, "折射率 n", 1.0, 1.9, 0.01, P.n, function(v){ P.n = v; rebuildRefract(); });
-    if (MAT === "block") addSlider(dock, "入射角 θ₁", 0, 85, 1, P.theta, function(v){ P.theta = v; rebuildRefract(); });
+    if (MAT !== "prism") addSlider(dock, "入射角 θ₁", 0, 85, 1, P.theta, function(v){ P.theta = v; rebuildRefract(); });
   }
 }
 function addSlider(parent, label, min, max, step, value, onInput){
