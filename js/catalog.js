@@ -189,16 +189,6 @@ const GAMES = [
     entry: "games/science/space-garden/index.html",
   },
   {
-    id: "bio-body",
-    category: "biology",
-    title: "人體器官模擬器",
-    level: "middle",
-    blurb: "轉動 3D 人體，按器官看功能；拉動心率與呼吸，看心臟與肺怎樣回應。",
-    maxScore: 6,
-    icon: "assets/games/bio-body.png?v=1",
-    entry: "games/science/body/index.html",
-  },
-  {
     id: "sci-strong",
     category: "science",
     title: "誰是大力士",
