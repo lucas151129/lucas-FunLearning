@@ -57,14 +57,15 @@
 
   #vig{position:fixed;inset:0;pointer-events:none;z-index:2;
     background:radial-gradient(120% 90% at 50% 45%, rgba(0,0,0,0) 42%, rgba(0,0,0,.55) 100%)}
-  #leads{position:fixed;inset:0;pointer-events:none;z-index:3}
+  #leads{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:3}
   #labels{position:fixed;inset:0;pointer-events:none;z-index:4}
   #labels .lb{position:absolute;transform:translate(-50%,-50%);pointer-events:auto;cursor:pointer;
-    padding:3px 8px;border-radius:8px;font-size:11px;line-height:1.2;white-space:nowrap;
-    background:rgba(8,16,28,.72);border:1px solid rgba(120,190,240,.22);color:#cfe6ff;
-    backdrop-filter:blur(3px);transition:opacity .15s}
-  #labels .lb.hi{color:#04121c;background:linear-gradient(#a6ecff,#5cc3e8);border-color:#cdf3ff;font-weight:700}
-  #labels .lb::before{content:"";position:absolute;left:-5px;top:50%;width:5px;height:1px;background:rgba(120,190,240,.45)}
+    padding:2px 7px;border-radius:7px;font-size:11.5px;line-height:1.25;white-space:nowrap;
+    background:rgba(7,14,26,.55);border:1px solid transparent;color:#bcd6f0;
+    letter-spacing:.02em;transition:color .15s,background .15s,border-color .15s}
+  #labels .lb.hi{color:#06121c;background:linear-gradient(#a6ecff,#5cc3e8);border-color:#cdf3ff;font-weight:700}
+  #labels .lb:hover{color:#e8f6ff;border-color:rgba(130,200,245,.4)}
+
 
   #toast{position:fixed;left:50%;top:92px;transform:translate(-50%,-6px);padding:7px 16px;border-radius:10px;
     font-size:13px;background:rgba(10,16,28,.95);border:1px solid var(--line);opacity:0;transition:.18s;z-index:7}
@@ -84,7 +85,7 @@
   @media (max-height:560px){
     #hud{padding:6px 10px;gap:6px}
     #title{font-size:12px}
-    .tab{min-height:40px;padding:0 10px;font-size:11px}
+    .tab{min-height:40px;min-width:44px;padding:0 8px;font-size:10.5px}
     #qbar{top:38px;bottom:auto}
     #labels .lb{font-size:10px;padding:2px 6px}
     #labels .lb[data-id="brain"]{display:none!important}
@@ -152,21 +153,21 @@ var raycaster = null, ndc = null;
 /* ---------------- 資料 ---------------- */
 var ORGANS = [
   { id:"brain", zh:"腦", en:"Brain", system:"nervous", color:0xff9ecb, anchor:[0, 7.55, 0.42],
-    fn:"控制全身活動、思考與記憶，並調節呼吸與心跳。", statK:"神經元數量", statV:"約 860 億" , off:[0, -34]},
+    fn:"控制全身活動、思考與記憶，並調節呼吸與心跳。", statK:"神經元數量", statV:"約 860 億" , off:[0, -34], side:"L"},
   { id:"lungs", zh:"肺", en:"Lungs", system:"respiratory", color:0xff9aa2, anchor:[-0.52, 4.95, 0.30],
-    fn:"進行氣體交換：吸入氧氣，排出二氧化碳。", statK:"每分鐘呼吸", statV:"15 次" , off:[-76, -6]},
+    fn:"進行氣體交換：吸入氧氣，排出二氧化碳。", statK:"每分鐘呼吸", statV:"15 次" , off:[-76, -6], side:"L"},
   { id:"heart", zh:"心臟", en:"Heart", system:"circulatory", color:0xff5c7a, anchor:[0.38, 4.18, 0.62],
-    fn:"持續泵血，把氧氣與養分送到全身。", statK:"每分鐘泵血", statV:"約 5 公升" , off:[74, 6]},
+    fn:"持續泵血，把氧氣與養分送到全身。", statK:"每分鐘泵血", statV:"約 5 公升" , off:[74, 6], side:"R"},
   { id:"liver", zh:"肝臟", en:"Liver", system:"digestive", color:0xb5651d, anchor:[-0.45, 3.42, 0.55],
-    fn:"解毒、儲存養分，並製造膽汁幫助消化脂肪。", statK:"重量", statV:"約 1.5 公斤" , off:[-84, 4]},
+    fn:"解毒、儲存養分，並製造膽汁幫助消化脂肪。", statK:"重量", statV:"約 1.5 公斤" , off:[-84, 4], side:"L"},
   { id:"stomach", zh:"胃", en:"Stomach", system:"digestive", color:0xf0a67a, anchor:[0.70, 3.34, 0.36],
-    fn:"儲存食物，用胃酸與酵素把食物分解成糊狀。", statK:"容量", statV:"約 1 公升" , off:[78, -2]},
+    fn:"儲存食物，用胃酸與酵素把食物分解成糊狀。", statK:"容量", statV:"約 1 公升" , off:[78, -2], side:"R"},
   { id:"gut", zh:"腸", en:"Intestines", system:"digestive", color:0xe8b4a0, anchor:[-0.62, 2.35, 0.34],
-    fn:"小腸吸收養分，大腸吸收水分並形成糞便。", statK:"總長度", statV:"約 7.5 公尺" , off:[-78, 10]},
+    fn:"小腸吸收養分，大腸吸收水分並形成糞便。", statK:"總長度", statV:"約 7.5 公尺" , off:[-78, 10], side:"L"},
   { id:"kidney", zh:"腎臟", en:"Kidneys", system:"urinary", color:0xa06a5c, anchor:[0.78, 2.95, -0.30],
-    fn:"過濾血液中的廢物與多餘水分，製造尿液。", statK:"每天過濾", statV:"約 180 公升" , off:[86, 20]},
+    fn:"過濾血液中的廢物與多餘水分，製造尿液。", statK:"每天過濾", statV:"約 180 公升" , off:[86, 20], side:"R"},
   { id:"bladder", zh:"膀胱", en:"Bladder", system:"urinary", color:0xd9c27a, anchor:[0.30, 1.88, 0.42],
-    fn:"暫時儲存尿液，滿了就把訊號送到腦。", statK:"容量", statV:"約 400 毫升" , off:[62, 22]}
+    fn:"暫時儲存尿液，滿了就把訊號送到腦。", statK:"容量", statV:"約 400 毫升" , off:[62, 22], side:"R"}
 ];
 var SYSTEMS = [
   { id:"all",        zh:"全部" },
@@ -463,34 +464,79 @@ function drawLeads(){
   var g = document.getElementById("leadG");
   var out = "";
   labelEls.forEach(function(item){
-    var o = item.organ;
-    if (!parts[o.id] || !parts[o.id].visible) return;
-    var a = project(item.pos);
-    if (a.z > 1) return;
-    var lx = item.el._lx, ly = item.el._ly;
-    if (lx == null) return;
-    out += '<line x1="' + a.x.toFixed(1) + '" y1="' + a.y.toFixed(1) + '" x2="' + lx.toFixed(1) + '" y2="' + ly.toFixed(1) + '" stroke="rgba(130,200,245,.5)" stroke-width="1.2"/>';
-    out += '<circle cx="' + a.x.toFixed(1) + '" cy="' + a.y.toFixed(1) + '" r="2.2" fill="rgba(150,215,255,.75)"/>';
+    var o = item.organ, el = item.el;
+    if (!parts[o.id] || !parts[o.id].visible || el.style.display === "none") return;
+    if (window.getComputedStyle(el).display === "none") return;
+    if (el._ax == null) return;
+    var ax = el._ax, ay = el._ay, lx = el._lx, ly = el._ly;
+    var dir = (o.side === "L" ? -1 : 1);
+    var mid = ax + dir * Math.max(30, Math.abs(lx - ax) * 0.55);
+    var d = "M " + ax.toFixed(1) + " " + ay.toFixed(1) +
+            " C " + mid.toFixed(1) + " " + ay.toFixed(1) + ", " +
+            mid.toFixed(1) + " " + ly.toFixed(1) + ", " +
+            lx.toFixed(1) + " " + ly.toFixed(1);
+    var on = state.selected === o.id;
+    out += '<path d="' + d + '" fill="none" stroke="' +
+      (on ? "rgba(170,235,255,.95)" : "rgba(138,198,240,.62)") +
+      '" stroke-width="' + (on ? 1.7 : 1.1) + '" stroke-linecap="round"/>';
+    out += '<circle cx="' + ax.toFixed(1) + '" cy="' + ay.toFixed(1) + '" r="' + (on ? 3.2 : 2.1) +
+      '" fill="' + (on ? "#b6ecff" : "rgba(150,215,255,.75)") + '"/>';
   });
   g.innerHTML = out;
 }
+
+function layoutRail(items, railX, h, gap, padTop, padBot){
+  if (!items.length) return;
+  items.sort(function(a, b){ return a.ay - b.ay; });
+  for (var i = 0; i < items.length; i++){
+    var want = items[i].ay;
+    if (i > 0 && want < items[i - 1].ly + gap) want = items[i - 1].ly + gap;
+    items[i].ly = want;
+  }
+  var over = items[items.length - 1].ly + padBot - h;
+  if (over > 0){ for (var j = 0; j < items.length; j++) items[j].ly -= over; }
+  for (var k = 0; k < items.length; k++){
+    if (items[k].ly < padTop) items[k].ly = padTop + k * gap;
+    items[k].lx = railX;
+  }
+}
+
 function updateLabels(){
   var w = window.innerWidth, h = window.innerHeight;
+  var left = [], right = [];
+  var gap = 30, padTop = 66, padBot = 70;
+
+  /* 軌道貼近身體輪廓：以軀幹邊緣的世界座標投影推算 */
+  var edge = 1.55, cy = 4.0;
+  var ex = new THREE.Vector3(edge, cy, 0).project(camera);
+  var bodyHalf = Math.abs(ex.x) * w / 2;
+  var railGap = Math.max(58, Math.min(96, w * 0.075));
+  var railLx = Math.max(58, w / 2 - bodyHalf - railGap);
+  var railRx = Math.min(w - 58, w / 2 + bodyHalf + railGap);
+
   labelEls.forEach(function(item){
     var o = item.organ;
-    var shown = parts[o.id] && parts[o.id].visible;
-    if (!shown){ item.el.style.display = "none"; return; }
+    if (!parts[o.id] || !parts[o.id].visible){ item.el.style.display = "none"; return; }
     var v = item.pos.clone().project(camera);
     if (v.z > 1){ item.el.style.display = "none"; return; }
     var x = (v.x * 0.5 + 0.5) * w;
     var y = (-v.y * 0.5 + 0.5) * h;
-    if (x < 30 || x > w - 30 || y < 52 || y > h - 60){ item.el.style.display = "none"; return; }
+    if (x < 0 || x > w || y < 0 || y > h){ item.el.style.display = "none"; return; }
     item.el.style.display = "block";
-    var lx = x + (o.off ? o.off[0] : 0), ly = y + (o.off ? o.off[1] : 0);
-    item.el._lx = lx; item.el._ly = ly;
-    item.el.style.left = lx + "px";
-    item.el.style.top = ly + "px";
-    item.el.classList.toggle("hi", state.selected === o.id);
+    (o.side === "L" ? left : right).push({ item: item, o: o, ax: x, ay: y, lx: 0, ly: y });
+  });
+
+  layoutRail(left, railLx, h, gap, padTop, padBot);
+  layoutRail(right, railRx, h, gap, padTop, padBot);
+
+  left.concat(right).forEach(function(rec){
+    var el = rec.item.el;
+    el.style.left = rec.lx + "px";
+    el.style.top = rec.ly + "px";
+    el._ax = rec.ax; el._ay = rec.ay;
+    el._lx = rec.lx + (rec.o.side === "L" ? 30 : -30);
+    el._ly = rec.ly;
+    el.classList.toggle("hi", state.selected === rec.o.id);
   });
 }
 
