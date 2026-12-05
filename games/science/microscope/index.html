@@ -1,0 +1,595 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>虛擬顯微鏡</title>
+<style>
+  :root{
+    --ink:#eef4ff; --dim:#8fa3bf; --line:rgba(140,190,240,.16);
+    --lamp:#ffe9b8; --ok:#5ee0a0; --bad:#ff7a90; --gold:#ffd257;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;overflow:hidden;background:#05080f;color:var(--ink);
+    font-family:-apple-system,'Segoe UI','Microsoft JhengHei','PingFang TC',system-ui,sans-serif}
+  canvas#field{display:block;width:100%;height:100%;touch-action:none}
+
+  #hud{position:fixed;left:0;right:0;top:0;display:flex;align-items:center;gap:10px;
+    padding:10px 14px;z-index:5;pointer-events:none;
+    background:linear-gradient(180deg,rgba(5,8,15,.9),rgba(5,8,15,0))}
+  #hud > *{pointer-events:auto}
+  #spec{display:flex;gap:6px}
+  .tab{min-height:40px;padding:0 13px;border-radius:10px;border:1px solid var(--line);
+    background:rgba(12,20,34,.78);color:var(--dim);font:inherit;font-size:12.5px;cursor:pointer}
+  .tab.on{color:#06121c;background:linear-gradient(#ffe4a3,#e0a92e);border-color:#ffeec4;font-weight:700}
+  #quest{margin-left:auto;font-size:13px;color:var(--dim);white-space:nowrap}
+  #quest b{color:var(--gold);font-size:15px}
+
+  #dock{position:fixed;left:0;right:0;bottom:0;display:flex;align-items:center;gap:14px;
+    padding:10px 14px 12px;z-index:5;background:linear-gradient(0deg,rgba(5,8,15,.94),rgba(5,8,15,0))}
+  .ctl{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--dim);white-space:nowrap}
+  .ctl input[type=range]{width:150px;accent-color:#ffd257}
+  .ctl b{color:var(--ink);min-width:40px;text-align:right;font-variant-numeric:tabular-nums}
+  #mag{display:flex;gap:6px;margin-left:auto}
+  .mag-btn{min-width:64px;min-height:40px;border-radius:10px;border:1px solid var(--line);
+    background:rgba(12,20,34,.78);color:var(--dim);font:inherit;font-size:12.5px;cursor:pointer}
+  .mag-btn.on{color:#06121c;background:linear-gradient(#a9ecff,#57c3e6);border-color:#cdf3ff;font-weight:700}
+
+  #toast{position:fixed;left:50%;top:64px;transform:translate(-50%,-6px);padding:8px 18px;border-radius:10px;
+    font-size:14px;background:rgba(10,16,28,.95);border:1px solid var(--line);opacity:0;transition:.18s;z-index:7}
+  #toast.on{opacity:1;transform:translate(-50%,0)}
+  #toast.ok{border-color:rgba(94,224,160,.65);color:#c6ffe2}
+  #toast.bad{border-color:rgba(255,122,144,.6);color:#ffd0d8}
+
+  #done{position:fixed;inset:0;display:none;place-items:center;background:rgba(4,7,13,.9);z-index:9;padding:18px}
+  #done.on{display:grid}
+  #done .box{max-width:420px;text-align:center;padding:26px 28px;border-radius:16px;
+    border:1px solid var(--line);background:linear-gradient(#111b2c,#0a1120)}
+  #done h2{margin:0 0 8px;color:var(--gold);font-size:23px}
+  #done p{margin:0;color:var(--dim);font-size:13.5px;line-height:1.6}
+  #done button{margin-top:18px;min-height:44px;padding:0 24px;border-radius:10px;border:1px solid #ffe9a8;
+    background:linear-gradient(#ffd257,#e29321);color:#40270a;font:inherit;font-weight:800;cursor:pointer}
+
+  @media (max-height:560px){
+    #hud{padding:6px 10px;gap:6px}
+    .tab{min-height:40px;padding:0 9px;font-size:11px}
+    #quest{font-size:11.5px}
+    #dock{gap:8px;padding:6px 10px 8px}
+    .ctl{font-size:11px}
+    .ctl input[type=range]{width:96px}
+    .mag-btn{min-width:54px;min-height:40px;font-size:11px}
+    #toast{top:52px;font-size:12.5px;padding:6px 14px}
+  }
+  html.dsh-embed #hud{padding-left:100px}
+</style>
+</head>
+<body>
+<canvas id="field"></canvas>
+
+<div id="hud">
+  <div id="spec"></div>
+  <div id="quest">找出 <b id="qpart">細胞壁</b><span id="qspec" style="color:#8fa3bf;font-size:11.5px"> · 洋蔥表皮</span></div>
+</div>
+
+<div id="dock">
+  <div class="ctl">焦距 <input id="focus" type="range" min="0" max="100" value="30" step="1"><b id="focusV">30</b></div>
+  <div class="ctl">光線 <input id="lamp" type="range" min="20" max="100" value="72" step="1"><b id="lampV">72</b></div>
+  <div id="mag"></div>
+</div>
+
+<div id="toast"></div>
+
+<div id="done"><div class="box">
+  <h2 id="dTitle">看清楚了</h2>
+  <p id="dSub"></p>
+  <button id="dAgain">再觀察一次</button>
+</div></div>
+
+<script>
+(function(){
+"use strict";
+
+var canvas = document.getElementById("field");
+var ctx = canvas.getContext("2d");
+var DPR = Math.min(window.devicePixelRatio || 1, 2);
+
+/* ---------------- 標本資料 ---------------- */
+var SPECIMENS = {
+  onion: {
+    name: "洋蔥表皮",
+    quests: ["細胞壁", "細胞核"],
+    draw: drawOnion
+  },
+  leaf: {
+    name: "葉片表皮",
+    quests: ["葉綠體", "氣孔"],
+    draw: drawLeaf
+  }
+};
+
+var ALL_QUESTS = [
+  { spec: "onion", part: "細胞壁" },
+  { spec: "onion", part: "細胞核" },
+  { spec: "leaf",  part: "葉綠體" },
+  { spec: "leaf",  part: "氣孔" }
+];
+
+var hotspotsBySpec = {};
+var state = {
+  spec: "onion",
+  focus: 30, lamp: 72, mag: 100,
+  panX: 0, panY: 0,
+  qi: 0, correct: 0,
+  hotspots: [],
+  time: 0
+};
+
+var MAGS = [40, 100, 400];
+
+/* ---------------- 程序化標本 ---------------- */
+var SPEC_SIZE = 1600;
+var bitmaps = {};
+
+function makeBitmap(key){
+  var c = document.createElement("canvas");
+  c.width = c.height = SPEC_SIZE;
+  var g = c.getContext("2d");
+  var out = SPECIMENS[key].draw(g);
+  bitmaps[key] = c;
+  return out;
+}
+
+function rnd(seed){
+  var s = seed;
+  return function(){ s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; };
+}
+
+/* 洋蔥表皮：長方形細胞、加厚細胞壁、中央細胞核 */
+function drawOnion(g){
+  var R = rnd(12345);
+  g.fillStyle = "#e8dcf0";
+  g.fillRect(0, 0, SPEC_SIZE, SPEC_SIZE);
+
+  var cols = 7, rows = 5;
+  var cw = SPEC_SIZE / cols, ch = SPEC_SIZE / rows;
+  var spots = [];
+
+  for (var r = 0; r < rows; r++){
+    for (var c = 0; c < cols; c++){
+      var x = c * cw + 6, y = r * ch + 6;
+      var w = cw - 12, h = ch - 12;
+      var jx = (R() - 0.5) * 8, jy = (R() - 0.5) * 8;
+
+      /* 細胞質 */
+      g.save();
+      g.beginPath();
+      roundRect(g, x + jx, y + jy, w, h, 26);
+      var tint = 236 + Math.floor(R() * 14);
+      g.fillStyle = "rgb(" + tint + "," + (tint - 16) + "," + (tint + 6) + ")";
+      g.fill();
+
+      /* 細胞壁：外深內淺兩層 */
+      g.lineWidth = 12;
+      g.strokeStyle = "#a97cc6";
+      g.stroke();
+      g.lineWidth = 5;
+      g.strokeStyle = "#d9b8ea";
+      g.stroke();
+      g.restore();
+
+      /* 細胞核 */
+      var nx = x + w * (0.32 + R() * 0.36);
+      var ny = y + h * (0.3 + R() * 0.4);
+      var nw = 34 + R() * 12, nh = 28 + R() * 10;
+      g.beginPath();
+      g.ellipse(nx, ny, nw, nh, R() * 0.7, 0, Math.PI * 2);
+      g.fillStyle = "rgba(150,96,178,.92)";
+      g.fill();
+      g.lineWidth = 4;
+      g.strokeStyle = "rgba(110,64,140,.85)";
+      g.stroke();
+      g.beginPath();
+      g.ellipse(nx - nw * 0.2, ny - nh * 0.15, nw * 0.3, nh * 0.3, 0, 0, Math.PI * 2);
+      g.fillStyle = "rgba(90,50,120,.9)";
+      g.fill();
+
+      /* 細胞質顆粒 */
+      for (var k = 0; k < 26; k++){
+        g.beginPath();
+        g.arc(x + R() * w, y + R() * h, 1.6 + R() * 2.2, 0, Math.PI * 2);
+        g.fillStyle = "rgba(176,140,200,.30)";
+        g.fill();
+      }
+
+      spots.push({ type: "細胞壁", x: x + jx + 4, y: y + jy + h / 2, r: 46 });
+      spots.push({ type: "細胞壁", x: x + jx + w / 2, y: y + jy + 4, r: 46 });
+      spots.push({ type: "細胞核", x: nx, y: ny, r: Math.max(nw, nh) + 12 });
+    }
+  }
+  return spots;
+}
+
+/* 葉片表皮：不規則細胞 + 葉綠體 + 氣孔（兩顆保衛細胞） */
+function drawLeaf(g){
+  var R = rnd(777);
+  g.fillStyle = "#d8ecc2";
+  g.fillRect(0, 0, SPEC_SIZE, SPEC_SIZE);
+
+  var cols = 8, rows = 7;
+  var cw = SPEC_SIZE / cols, ch = SPEC_SIZE / rows;
+  var spots = [];
+
+  for (var r = 0; r < rows; r++){
+    for (var c = 0; c < cols; c++){
+      var cx = c * cw + cw / 2, cy = r * ch + ch / 2;
+      var pts = [];
+      var n = 5 + Math.floor(R() * 4);
+      var a0 = R() * Math.PI;
+      for (var i = 0; i < n; i++){
+        var a = a0 + (i + (R() - 0.5) * 0.55) / n * Math.PI * 2;
+        var rad = cw * (0.34 + R() * 0.26);
+        pts.push([cx + Math.cos(a) * rad, cy + Math.sin(a) * rad * 0.90]);
+      }
+      g.beginPath();
+      g.moveTo(pts[0][0], pts[0][1]);
+      for (var j = 1; j < n; j++) g.lineTo(pts[j][0], pts[j][1]);
+      g.closePath();
+      g.fillStyle = "rgba(206,232,178,.95)";
+      g.fill();
+      g.lineWidth = 10;
+      g.strokeStyle = "#8cb96a";
+      g.stroke();
+      g.lineWidth = 4;
+      g.strokeStyle = "#b6d99a";
+      g.stroke();
+
+      /* 葉綠體 */
+      for (var k = 0; k < 9; k++){
+        var px = cx + (R() - 0.5) * cw * 0.6;
+        var py = cy + (R() - 0.5) * ch * 0.6;
+        g.beginPath();
+        g.ellipse(px, py, 11 + R() * 5, 7 + R() * 3, R() * 3, 0, Math.PI * 2);
+        g.fillStyle = "rgba(74,150,72,.92)";
+        g.fill();
+        g.lineWidth = 2;
+        g.strokeStyle = "rgba(48,110,50,.8)";
+        g.stroke();
+        if (k === 0) spots.push({ type: "葉綠體", x: px, y: py, r: 34 });
+      }
+    }
+  }
+
+  /* 氣孔：兩顆半月形保衛細胞 */
+  for (var s = 0; s < 9; s++){
+    var sx = 120 + R() * (SPEC_SIZE - 240);
+    var sy = 120 + R() * (SPEC_SIZE - 240);
+    var ang = R() * Math.PI;
+    g.save();
+    g.translate(sx, sy);
+    g.rotate(ang);
+    g.beginPath();
+    g.ellipse(-20, 0, 46, 26, 0, 0, Math.PI * 2);
+    g.fillStyle = "rgba(150,200,130,.95)";
+    g.fill();
+    g.lineWidth = 5; g.strokeStyle = "#6ea24e"; g.stroke();
+    g.beginPath();
+    g.ellipse(20, 0, 46, 26, 0, 0, Math.PI * 2);
+    g.fillStyle = "rgba(150,200,130,.95)";
+    g.fill();
+    g.stroke();
+    g.beginPath();
+    g.ellipse(0, 0, 12, 40, 0, 0, Math.PI * 2);
+    g.fillStyle = "rgba(60,80,50,.55)";
+    g.fill();
+    g.restore();
+    spots.push({ type: "氣孔", x: sx, y: sy, r: 62 });
+  }
+  return spots;
+}
+
+function roundRect(g, x, y, w, h, r){
+  g.beginPath();
+  g.moveTo(x + r, y);
+  g.arcTo(x + w, y, x + w, y + h, r);
+  g.arcTo(x + w, y + h, x, y + h, r);
+  g.arcTo(x, y + h, x, y, r);
+  g.arcTo(x, y, x + w, y, r);
+  g.closePath();
+}
+
+/* ---------------- 畫顯微鏡視野 ---------------- */
+var W = 0, H = 0;
+
+function resize(){
+  W = window.innerWidth; H = window.innerHeight;
+  canvas.width = Math.floor(W * DPR);
+  canvas.height = Math.floor(H * DPR);
+  canvas.style.width = W + "px";
+  canvas.style.height = H + "px";
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+}
+
+function fieldGeom(){
+  var compact = H <= 560;
+  if (compact){
+    var r2 = Math.max(80, Math.min((H - 118) / 2, W * 0.24));
+    return { cx: W / 2, cy: H * 0.5 + 2, r: r2 };
+  }
+  var dockH = 78, topH = 68;
+  var availH = H - dockH - topH - 8;
+  var r = Math.max(90, Math.min(availH / 2, W * 0.30));
+  return { cx: W / 2, cy: topH + availH / 2, r: r };
+}
+
+function magnificationScale(){
+  /* 先讓整張標本剛好填滿視野，再按倍率放大 */
+  var geo = fieldGeom();
+  var base = (geo.r * 2) / SPEC_SIZE;
+  var map = { 40: 1.35, 100: 2.5, 400: 5.8 };
+  return base * (map[state.mag] || 1);
+}
+
+function draw(){
+  var geo = fieldGeom();
+  var cx = geo.cx, cy = geo.cy, R = geo.r;
+
+  /* 背景：黑色鏡筒 */
+  ctx.fillStyle = "#05080f";
+  ctx.fillRect(0, 0, W, H);
+
+  /* 目鏡外環 */
+  var ringGrad = ctx.createRadialGradient(cx, cy, R * 0.92, cx, cy, R * 1.22);
+  ringGrad.addColorStop(0, "#1a2434");
+  ringGrad.addColorStop(0.55, "#0c1420");
+  ringGrad.addColorStop(1, "#05080f");
+  ctx.beginPath();
+  ctx.arc(cx, cy, R * 1.22, 0, Math.PI * 2);
+  ctx.fillStyle = ringGrad;
+  ctx.fill();
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, cy, R, 0, Math.PI * 2);
+  ctx.clip();
+
+  /* 標本 */
+  var bmp = bitmaps[state.spec];
+  var scale = magnificationScale();
+  var blur = Math.abs(state.focus - 55) / 55 * (2.6 + scale * 4.2);
+
+  ctx.save();
+  ctx.translate(cx + state.panX, cy + state.panY);
+  ctx.scale(scale, scale);
+  ctx.translate(-SPEC_SIZE / 2, -SPEC_SIZE / 2);
+  ctx.filter = blur > 0.25 ? "blur(" + blur.toFixed(2) + "px)" : "none";
+  ctx.drawImage(bmp, 0, 0);
+  ctx.filter = "none";
+  ctx.restore();
+
+  /* 光暈與照明 */
+  var light = state.lamp / 100;
+  var lg = ctx.createRadialGradient(cx, cy, R * 0.1, cx, cy, R);
+  lg.addColorStop(0, "rgba(255,240,205," + (0.20 * light).toFixed(3) + ")");
+  lg.addColorStop(0.7, "rgba(255,235,190," + (0.06 * light).toFixed(3) + ")");
+  lg.addColorStop(1, "rgba(0,0,0," + (0.55 - 0.25 * light).toFixed(3) + ")");
+  ctx.fillStyle = lg;
+  ctx.fillRect(cx - R, cy - R, R * 2, R * 2);
+
+  /* 暗角 */
+  var vg = ctx.createRadialGradient(cx, cy, R * 0.62, cx, cy, R);
+  vg.addColorStop(0, "rgba(0,0,0,0)");
+  vg.addColorStop(1, "rgba(0,0,0,.62)");
+  ctx.fillStyle = vg;
+  ctx.fillRect(cx - R, cy - R, R * 2, R * 2);
+
+  ctx.restore();
+
+  /* 視野邊框 */
+  ctx.beginPath();
+  ctx.arc(cx, cy, R, 0, Math.PI * 2);
+  ctx.lineWidth = 6;
+  ctx.strokeStyle = "rgba(180,210,240,.35)";
+  ctx.stroke();
+
+  /* 對準提示 */
+  if (Math.abs(state.focus - 55) < 3){
+    ctx.beginPath();
+    ctx.arc(cx, cy, R + 10, 0, Math.PI * 2);
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = "rgba(94,224,160,.45)";
+    ctx.stroke();
+  }
+}
+
+/* ---------------- 座標換算 ---------------- */
+function screenToSpec(sx, sy){
+  var geo = fieldGeom();
+  var scale = magnificationScale();
+  var dx = sx - (geo.cx + state.panX);
+  var dy = sy - (geo.cy + state.panY);
+  return { x: dx / scale + SPEC_SIZE / 2, y: dy / scale + SPEC_SIZE / 2 };
+}
+
+/* ---------------- 出題 ---------------- */
+function currentQuest(){ return ALL_QUESTS[state.qi] || null; }
+
+function setSpecimen(key){
+  state.spec = key;
+  state.hotspots = hotspotsBySpec[key] || [];
+  document.getElementById("spec").querySelectorAll(".tab").forEach(function(b){
+    b.classList.toggle("on", b.dataset.k === key);
+  });
+  render();
+}
+
+function refreshQuest(){
+  var q = currentQuest();
+  var el = document.getElementById("qpart");
+  if (!q){ el.textContent = "完成"; return; }
+  el.textContent = q.part;
+  document.getElementById("qspec").textContent = " · " + SPECIMENS[q.spec].name;
+  if (q.spec !== state.spec){
+    setSpecimen(q.spec);
+    toast("已切換到 " + SPECIMENS[q.spec].name, "");
+  }
+}
+
+/* ---------------- 點擊判定 ---------------- */
+function hitTest(sx, sy){
+  var p = screenToSpec(sx, sy);
+  var best = null, bestD = 1e9;
+  state.hotspots.forEach(function(h){
+    var d = Math.hypot(h.x - p.x, h.y - p.y);
+    if (d < h.r && d < bestD){ bestD = d; best = h; }
+  });
+  return best;
+}
+
+var audioCtx = null;
+function tone(freq, dur, type){
+  try{
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    var o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.type = type || "sine";
+    o.frequency.value = freq;
+    g.gain.value = 0.12;
+    o.connect(g); g.connect(audioCtx.destination);
+    var t = audioCtx.currentTime;
+    g.gain.setValueAtTime(0.12, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o.start(t); o.stop(t + dur);
+  }catch(e){}
+}
+
+function onTap(sx, sy){
+  var q = currentQuest();
+  if (!q) return;
+  if (q.spec !== state.spec){
+    toast("這一塊是" + SPECIMENS[state.spec].name + "，按上面切換", "bad");
+    return;
+  }
+  var hit = hitTest(sx, sy);
+  if (hit && hit.type === q.part){
+    state.correct++;
+    tone(880, 0.12); setTimeout(function(){ tone(1320, 0.14); }, 110);
+    toast("答對了：" + q.part, "ok");
+    state.qi++;
+    if (state.qi >= ALL_QUESTS.length){
+      finish();
+    } else {
+      refreshQuest();
+    }
+  } else if (hit){
+    tone(220, 0.16, "square");
+    toast("這是" + hit.type, "bad");
+  } else {
+    tone(180, 0.1, "square");
+    toast("再對準一點", "bad");
+  }
+}
+
+function finish(){
+  document.getElementById("qpart").textContent = "完成";
+  document.getElementById("dSub").textContent = "你找到了 " + state.correct + " / " + ALL_QUESTS.length + " 個構造。";
+  document.getElementById("done").classList.add("on");
+  postScore();
+}
+function postScore(){
+  if (window.parent && window.parent !== window){
+    try { parent.postMessage({ type: "game-score", score: state.correct }, location.origin); } catch(e){}
+  }
+}
+
+var toastTimer = null;
+function toast(msg, kind){
+  var t = document.getElementById("toast");
+  t.textContent = msg;
+  t.className = "on " + (kind || "");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(function(){ t.className = ""; }, 1100);
+}
+
+/* ---------------- 介面 ---------------- */
+function buildUI(){
+  var box = document.getElementById("spec");
+  Object.keys(SPECIMENS).forEach(function(k){
+    var b = document.createElement("button");
+    b.className = "tab" + (k === state.spec ? " on" : "");
+    b.dataset.k = k;
+    b.textContent = SPECIMENS[k].name;
+    b.addEventListener("click", function(){ setSpecimen(k); });
+    box.appendChild(b);
+  });
+
+  var magBox = document.getElementById("mag");
+  MAGS.forEach(function(m){
+    var b = document.createElement("button");
+    b.className = "mag-btn" + (m === state.mag ? " on" : "");
+    b.textContent = "×" + m;
+    b.addEventListener("click", function(){
+      state.mag = m;
+      magBox.querySelectorAll(".mag-btn").forEach(function(x){ x.classList.remove("on"); });
+      b.classList.add("on");
+      render();
+    });
+    magBox.appendChild(b);
+  });
+
+  var f = document.getElementById("focus"), l = document.getElementById("lamp");
+  f.addEventListener("input", function(){
+    state.focus = +f.value;
+    document.getElementById("focusV").textContent = f.value;
+    render();
+  });
+  l.addEventListener("input", function(){
+    state.lamp = +l.value;
+    document.getElementById("lampV").textContent = l.value;
+    render();
+  });
+
+  document.getElementById("dAgain").addEventListener("click", function(){
+    state.correct = 0; state.qi = 0;
+    document.getElementById("done").classList.remove("on");
+    refreshQuest();
+  });
+
+  /* 拖曳移動標本 */
+  var dragging = false, lx = 0, ly = 0, moved = false;
+  canvas.addEventListener("pointerdown", function(e){
+    dragging = true; moved = false; lx = e.clientX; ly = e.clientY;
+  });
+  canvas.addEventListener("pointermove", function(e){
+    if (!dragging) return;
+    var dx = e.clientX - lx, dy = e.clientY - ly;
+    if (Math.abs(dx) + Math.abs(dy) > 4) moved = true;
+    state.panX += dx; state.panY += dy;
+    lx = e.clientX; ly = e.clientY;
+    render();
+  });
+  canvas.addEventListener("pointerup", function(e){
+    dragging = false;
+    if (!moved) onTap(e.clientX, e.clientY);
+  });
+}
+
+function render(){
+  draw();
+}
+
+/* ---------------- 啟動 ---------------- */
+function init(){
+  resize();
+  hotspotsBySpec.onion = makeBitmap("onion");
+  hotspotsBySpec.leaf = makeBitmap("leaf");
+  state.hotspots = hotspotsBySpec.onion;
+  buildUI();
+  refreshQuest();
+  render();
+  window.addEventListener("resize", function(){ resize(); render(); });
+}
+
+init();
+})();
+</script>
+</body>
+</html>
