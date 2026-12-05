@@ -126,7 +126,7 @@ const GAMES = [
     blurb: "答對題目，把金幣推進來。累計獲得 300 金幣就是滿分。",
     maxScore: 300,
     icon: "assets/games/math-coin.png?v=1",
-    entry: "games/math/coin-pusher/index.html?v=4",
+    entry: "games/math/coin-pusher/index.html",
   },
   {
     id: "ricochet",
@@ -204,7 +204,7 @@ const GAMES = [
     title: "虛擬顯微鏡",
     level: "lower",
     blurb: "調焦距與光線，在洋蔥表皮與葉片裡找出細胞壁、細胞核、葉綠體與氣孔。",
-    maxScore: 4,
+    maxScore: 5,
     icon: "assets/games/sci-microscope.png?v=1",
     entry: "games/science/microscope/index.html",
   },

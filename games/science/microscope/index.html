@@ -122,6 +122,11 @@ var SPECIMENS = {
     name: "葉片表皮",
     quests: ["葉綠體", "氣孔"],
     draw: drawLeaf
+  },
+  cheek: {
+    name: "口腔上皮細胞",
+    quests: ["細胞膜"],
+    draw: drawCheek
   }
 };
 
@@ -141,7 +146,11 @@ var ALL_QUESTS = [
   { spec: "leaf",  part: "氣孔",
     ask: "你猜氣孔由幾顆細胞圍成？",
     opts: ["兩顆", "四顆"], ok: 0,
-    fact: "氣孔由兩顆保衛細胞圍成，開合控制氣體進出。" }
+    fact: "氣孔由兩顆保衛細胞圍成，開合控制氣體進出。" },
+  { spec: "cheek", part: "細胞膜",
+    ask: "口腔上皮細胞有細胞壁嗎？",
+    opts: ["有", "沒有"], ok: 1,
+    fact: "動物細胞只有薄薄的細胞膜，沒有細胞壁，所以形狀不固定。" }
 ];
 
 var hotspotsBySpec = {};
@@ -328,6 +337,76 @@ function roundRect(g, x, y, w, h, r){
   g.closePath();
 }
 
+/* 口腔上皮細胞：不規則扁圓、只有薄膜、中央細胞核 */
+function drawCheek(g){
+  var R = rnd(4242);
+  g.fillStyle = "#f2e7e4";
+  g.fillRect(0, 0, SPEC_SIZE, SPEC_SIZE);
+  var cols = 7, rows = 5;
+  var cw = SPEC_SIZE / cols, ch = SPEC_SIZE / rows;
+  var spots = [];
+
+  for (var r = 0; r < rows; r++){
+    for (var c = 0; c < cols; c++){
+      var cx = c * cw + cw / 2 + (R() - 0.5) * 40;
+      var cy = r * ch + ch / 2 + (R() - 0.5) * 40;
+      var pts = [];
+      var n = 9;
+      var a0 = R() * Math.PI * 2;
+      for (var i = 0; i < n; i++){
+        var a = a0 + (i + (R() - 0.5) * 0.4) / n * Math.PI * 2;
+        var rad = cw * (0.30 + R() * 0.08);
+        pts.push([cx + Math.cos(a) * rad, cy + Math.sin(a) * rad * 0.86]);
+      }
+      g.beginPath();
+      g.moveTo(pts[0][0], pts[0][1]);
+      for (var j = 1; j < n; j++) g.lineTo(pts[j][0], pts[j][1]);
+      g.closePath();
+      g.fillStyle = "rgba(246,232,226,.98)";
+      g.fill();
+
+      /* 細胞膜：薄、單線 */
+      g.lineWidth = 5;
+      g.strokeStyle = "#cf9f9f";
+      g.stroke();
+
+      /* 細胞質顆粒 */
+      for (var k = 0; k < 34; k++){
+        var px = cx + (R() - 0.5) * cw * 0.5;
+        var py = cy + (R() - 0.5) * ch * 0.5;
+        g.beginPath();
+        g.arc(px, py, 1.4 + R() * 2.4, 0, Math.PI * 2);
+        g.fillStyle = "rgba(186,138,138,.34)";
+        g.fill();
+      }
+
+      /* 細胞核 */
+      var nx = cx + (R() - 0.5) * 26;
+      var ny = cy + (R() - 0.5) * 22;
+      var nw = 34 + R() * 7, nh = 28 + R() * 6;
+      g.beginPath();
+      g.ellipse(nx, ny, nw, nh, R() * 0.6, 0, Math.PI * 2);
+      g.fillStyle = "rgba(150,104,146,.92)";
+      g.fill();
+      g.lineWidth = 4;
+      g.strokeStyle = "rgba(112,72,110,.8)";
+      g.stroke();
+      g.beginPath();
+      g.ellipse(nx - nw * 0.22, ny - nh * 0.16, nw * 0.28, nh * 0.28, 0, 0, Math.PI * 2);
+      g.fillStyle = "rgba(96,58,96,.85)";
+      g.fill();
+
+      spots.push({ type: "細胞核", x: nx, y: ny, r: Math.max(nw, nh) + 10 });
+      /* 細胞膜熱點：取細胞外緣幾個位置 */
+      for (var m = 0; m < 4; m++){
+        var idx = Math.floor(m * n / 4);
+        spots.push({ type: "細胞膜", x: pts[idx][0], y: pts[idx][1], r: 26 });
+      }
+    }
+  }
+  return spots;
+}
+
 /* ---------------- 畫顯微鏡視野 ---------------- */
 var W = 0, H = 0;
 
@@ -400,7 +479,7 @@ function draw(){
   /* 光暈與照明 */
   var light = state.lamp / 100;
   var lg = ctx.createRadialGradient(cx, cy, R * 0.1, cx, cy, R);
-  lg.addColorStop(0, "rgba(255,240,205," + (0.20 * light).toFixed(3) + ")");
+  lg.addColorStop(0, "rgba(255,240,205," + (0.12 * light).toFixed(3) + ")");
   lg.addColorStop(0.7, "rgba(255,235,190," + (0.06 * light).toFixed(3) + ")");
   lg.addColorStop(1, "rgba(0,0,0," + (0.55 - 0.25 * light).toFixed(3) + ")");
   ctx.fillStyle = lg;
@@ -551,9 +630,10 @@ function onTap(sx, sy){
 
 function finish(){
   document.getElementById("qpart").textContent = "完成";
-  document.getElementById("dSub").textContent =
+  document.getElementById("dSub").innerHTML =
     "找到 " + state.correct + " / " + ALL_QUESTS.length + " 個構造，預測正確 " +
-    state.predOk + " / " + ALL_QUESTS.length + "。";
+    state.predOk + " / " + ALL_QUESTS.length + "。<br>" +
+    "植物細胞有細胞壁和葉綠體，動物細胞沒有。";
   document.getElementById("done").classList.add("on");
   postScore();
 }
@@ -644,6 +724,7 @@ function init(){
   resize();
   hotspotsBySpec.onion = makeBitmap("onion");
   hotspotsBySpec.leaf = makeBitmap("leaf");
+  hotspotsBySpec.cheek = makeBitmap("cheek");
   state.hotspots = hotspotsBySpec.onion;
   buildUI();
   refreshQuest();
