@@ -258,6 +258,16 @@ const GAMES = [
     icon: "assets/games/sci-ice.png?v=1",
     entry: "games/science/ice-city/index.html",
   },
+  {
+    id: "sci-organs",
+    category: "science",
+    title: "人體器官模擬器",
+    level: "middle",
+    blurb: "拖曳旋轉、滾輪縮放，點選器官看功能；八個系統可單獨開關，並模擬心率與呼吸。",
+    maxScore: 8,
+    icon: "assets/games/sci-organs.png?v=1",
+    entry: "games/science/human-organs/index.html",
+  },
 ];
 
 function categoryById(id) {
