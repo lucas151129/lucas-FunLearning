@@ -46,10 +46,11 @@
   #labels{position:fixed;inset:0;z-index:3;pointer-events:none}
   .lbl{
     position:absolute;left:0;top:0;font-size:11px;letter-spacing:.04em;
-    color:rgba(224,234,245,.55);white-space:nowrap;margin-top:-6px;padding-left:10px;
+    color:rgba(236,244,252,.88);white-space:nowrap;margin-top:-9px;padding:2px 7px 2px 5px;
+    background:rgba(7,10,15,.62);border:1px solid rgba(255,255,255,.07);border-radius:5px;
     will-change:transform;
   }
-  .lbl .dot{display:inline-block;width:4px;height:4px;border-radius:50%;background:rgba(196,216,238,.55);margin-right:7px;vertical-align:middle}
+  .lbl .dot{display:inline-block;width:4px;height:4px;border-radius:50%;background:rgba(196,216,238,.75);margin-right:6px;vertical-align:middle}
 
   #tip{
     position:fixed;left:0;top:0;z-index:6;pointer-events:none;opacity:0;
@@ -56050,7 +56051,7 @@ const PARTS = [
   {
     id: 'heart', name: '心臟', en: 'Heart', sys: 'circulatory', mat: 'heart', order: 0,
     label: [0.02, 1.30, 0.05], build: buildHeart,
-    desc: '四腔肌肉泵，每分鐘約跳動 60 至 100 次，推動血液經肺循環與體循環。',
+    desc: '四腔肌肉泵，靜息時每分鐘約跳動 60 至 100 次，運動時可超過 150 次；推動血液經肺循環與體循環。',
   },
   {
     id: 'arteries', name: '動脈', en: 'Arteries', sys: 'circulatory', mat: 'artery', order: 1,
@@ -56532,15 +56533,27 @@ function setNDC(e) {
   ndc.y = -(e.clientY / window.innerHeight) * 2 + 1;
 }
 
-function hover(e) {
-  if (!pickables.length) return;
+/* 骨骼是半透明外框，點擊時讓內部器官優先 */
+function pickObject(e) {
   setNDC(e);
   raycaster.setFromCamera(ndc, camera);
   const hits = raycaster.intersectObjects(pickables, false);
-  let obj = null;
+  let bone = null;
   for (const h of hits) {
-    if (isShown(h.object) && h.object.material.opacity > 0.15) { obj = h.object; break; }
+    const o = h.object;
+    if (!isShown(o) || o.material.opacity <= 0.15) continue;
+    if (o.userData.part.sys === 'skeleton') {
+      if (!bone) bone = o;
+      continue;
+    }
+    return o;
   }
+  return bone;
+}
+
+function hover(e) {
+  if (!pickables.length) return;
+  const obj = pickObject(e);
   if (obj !== hovered) {
     clearHover();
     hovered = obj;
@@ -56570,16 +56583,9 @@ function clearHover() {
 }
 
 function pick(e) {
-  setNDC(e);
-  raycaster.setFromCamera(ndc, camera);
-  const hits = raycaster.intersectObjects(pickables, false);
-  for (const h of hits) {
-    if (isShown(h.object) && h.object.material.opacity > 0.15) {
-      showCard(h.object.userData.part);
-      return;
-    }
-  }
-  hideCard();
+  const obj = pickObject(e);
+  if (obj) showCard(obj.userData.part);
+  else hideCard();
 }
 
 /* ---------------- 資訊卡 ---------------- */
@@ -56638,7 +56644,7 @@ function toggleSystem(id) {
       const k = Math.min(1, (performance.now() - t0) / 260);
       mat.opacity = from + (to - from) * k;
       if (k < 1) requestAnimationFrame(anim);
-      else if (!on) g.visible = false;
+      else if (!state.visible[id]) g.visible = false;
     };
     anim();
   });
