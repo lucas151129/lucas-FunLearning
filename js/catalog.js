@@ -201,7 +201,7 @@ const GAMES = [
   {
     id: "sci-plant-lab",
     category: "science",
-    title: "種植模擬器",
+    title: "綠葉工坊",
     level: "lower",
     blurb: "拖入日照、水分、養分，種下生菜、豆或番茄，按時光飛逝比較三盆的結果。",
     maxScore: 3,
