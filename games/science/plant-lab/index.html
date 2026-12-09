@@ -24,25 +24,36 @@
     border-radius:9px;min-height:30px;padding:0 10px;font:inherit;font-size:12px;cursor:pointer}
 
   /* 上方狀態／補給欄 */
-  #traybar{display:flex;align-items:center;gap:8px;padding:5px 14px 4px;flex:0 0 auto}
-  .drag{position:relative;min-height:42px;padding:0 11px;border-radius:11px;border:1px dashed rgba(60,90,50,.35);
-    background:rgba(255,255,255,.85);display:flex;align-items:center;gap:7px;cursor:grab;
-    touch-action:none;font-size:12.5px;color:var(--ink)}
-  .drag .ic{width:21px;height:21px;border-radius:6px;display:grid;place-items:center;font-size:12px;color:#fff}
-  .drag .lvd{display:flex;gap:3px;margin-left:3px}
-  .drag .lvd i{width:5px;height:9px;border-radius:2px;background:rgba(60,90,50,.16)}
-  .drag .lvd i.on{background:currentColor}
-  .drag[data-k="light"] .lvd{color:#e09a22}
+  #traybar{display:flex;align-items:center;gap:9px;padding:6px 14px 5px;flex:0 0 auto}
+  .drag{position:relative;min-height:52px;padding:0 13px 0 9px;border-radius:12px;
+    border:3px solid #c07a3a;background:linear-gradient(#fbf1d8,#f2e0bd);
+    display:flex;align-items:center;gap:8px;cursor:grab;touch-action:none;white-space:nowrap;
+    font-size:14px;font-weight:700;color:#4a2f3a;
+    box-shadow:0 3px 0 #a4662e, inset 0 2px 0 rgba(255,255,255,.55)}
+  .drag:hover{transform:translateY(-1px)}
+  .drag:active{transform:translateY(1px);box-shadow:0 1px 0 #a4662e}
+  .drag .ic{width:32px;height:32px;border-radius:9px;display:grid;place-items:center;
+    background:#e9d3aa;border:2px solid #c89a63;box-shadow:inset 0 0 0 2px rgba(255,255,255,.35)}
+  .drag .ic svg{width:22px;height:22px;display:block}
+  .drag .ic.sun{background:#ffe9a8;border-color:#e0ae43}
+  .drag .ic.water{background:#d9eff8;border-color:#7db9d4}
+  .drag .ic.sack{background:#efe0c8;border-color:#bb9463}
+  .drag.seed{padding-right:11px;background:linear-gradient(#fdf6e6,#f4e6c8)}
+  .drag.seed .ic{background:#f6ecd6;border-color:#cdb489}
+  .drag .lvd{display:flex;gap:3px;margin-left:1px}
+  .drag .lvd i{width:6px;height:11px;border-radius:2px;background:rgba(90,66,44,.18)}
+  .drag .lvd i.on{background:currentColor;box-shadow:inset 0 0 0 1px rgba(255,255,255,.4)}
+  .drag[data-k="light"] .lvd{color:#d99426}
   .drag[data-k="water"] .lvd{color:#3f8fb8}
-  .drag[data-k="nutrient"] .lvd{color:#7a5c3c}
-  .drag .lv{font-size:11px;color:var(--dim)}
-  .drag.seed{border-style:solid;border-color:rgba(60,90,50,.22);background:rgba(255,255,255,.92)}
-  .drag.seed.locked{opacity:.38;cursor:not-allowed}
-  #timeBtn{margin-left:auto;min-height:42px;padding:0 18px;border-radius:11px;border:none;
-    background:linear-gradient(#ffc457,#e89a22);color:#3c2508;font:inherit;font-weight:800;font-size:13.5px;
-    cursor:pointer;box-shadow:0 3px 0 #b97b12}
-  #timeBtn:active{transform:translateY(2px);box-shadow:0 1px 0 #b97b12}
-  #timeBtn[disabled]{opacity:.5;box-shadow:none}
+  .drag[data-k="nutrient"] .lvd{color:#8a6242}
+  .drag .lv{font-size:12px;color:#8a6f56;font-weight:700;margin-left:1px}
+  .drag.seed.locked{opacity:.58;cursor:not-allowed;filter:saturate(.7)}
+  #timeBtn{margin-left:auto;min-height:52px;padding:0 20px;border-radius:12px;
+    border:3px solid #a45f22;background:linear-gradient(#ffd06a,#efa32b);color:#3a2206;
+    font:inherit;font-weight:800;font-size:15px;cursor:pointer;
+    box-shadow:0 4px 0 #8a4f14, inset 0 2px 0 rgba(255,255,255,.5)}
+  #timeBtn:active{transform:translateY(2px);box-shadow:0 2px 0 #8a4f14}
+  #timeBtn[disabled]{opacity:.55;box-shadow:none}
 
   #stagewrap{position:relative;flex:1 1 auto;min-height:0}
   canvas#stage{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
@@ -58,11 +69,16 @@
     header{padding:4px 10px 0}
     h1{font-size:12.5px}
     #reset{min-height:26px;font-size:11px}
-    #traybar{padding:3px 10px 2px;gap:6px}
-    .drag{min-height:36px;padding:0 8px;font-size:11px}
-    .drag .ic{width:17px;height:17px;font-size:10px}
-    .drag .lvd i{height:7px;width:4px}
-    #timeBtn{min-height:36px;font-size:12px;padding:0 13px}
+    #traybar{padding:4px 10px 3px;gap:6px}
+    .drag{min-height:44px;padding:0 9px 0 6px;font-size:12px;border-width:2px;border-radius:10px}
+    .drag .ic{width:26px;height:26px;border-radius:7px}
+    .drag .ic svg{width:18px;height:18px}
+    .drag .lvd i{height:9px;width:5px}
+    .drag .lv{font-size:11px}
+    .drag.seed{padding-right:8px}
+    .drag .sfx{display:none}
+    .drag.seed span:last-child{font-size:11px}
+    #timeBtn{min-height:44px;font-size:13px;padding:0 15px;border-width:2px}
     #resultbar{font-size:11px;padding:0 10px 4px;min-height:16px}
   }
   html.dsh-embed header{padding-left:100px}
@@ -78,12 +94,12 @@
   </header>
 
   <div id="traybar">
-    <div class="drag" data-k="light"><span class="ic" style="background:#f2b13c">☀</span>日照<span class="lvd" data-lvd="light"></span><span class="lv"></span></div>
-    <div class="drag" data-k="water"><span class="ic" style="background:#4a9cc4">水</span>水分<span class="lvd" data-lvd="water"></span><span class="lv"></span></div>
-    <div class="drag" data-k="nutrient"><span class="ic" style="background:#8a6a45">肥</span>養分<span class="lvd" data-lvd="nutrient"></span><span class="lv"></span></div>
-    <div class="drag seed" data-seed="leafy"><span class="ic" style="background:#3f7f4a">葉</span>生菜</div>
-    <div class="drag seed" data-seed="bean"><span class="ic" style="background:#4b7a2f">豆</span>豆</div>
-    <div class="drag seed" data-seed="tomato"><span class="ic" style="background:#c0392b">茄</span>番茄</div>
+    <div class="drag" data-k="light"><span class="ic sun"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="5" fill="#fff6d8"/><g stroke="#fff6d8" stroke-width="2.2" stroke-linecap="round"><path d="M12 1.6v3.2M12 19.2v3.2M1.6 12h3.2M19.2 12h3.2M4.6 4.6l2.3 2.3M17.1 17.1l2.3 2.3M19.4 4.6l-2.3 2.3M6.9 17.1l-2.3 2.3"/></g></svg></span>日照<span class="lvd" data-lvd="light"></span><span class="lv"></span></div>
+    <div class="drag" data-k="water"><span class="ic water"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.2c3.1 3.7 5.6 6.8 5.6 9.6a5.6 5.6 0 0 1-11.2 0c0-2.8 2.5-5.9 5.6-9.6z" fill="#eaf7ff" stroke="#8fc4dd" stroke-width="1.2"/><path d="M9.4 13.6a2.6 2.6 0 0 0 2.4 2.6" stroke="#7fb8d4" stroke-width="1.5" fill="none" stroke-linecap="round"/></svg></span>水分<span class="lvd" data-lvd="water"></span><span class="lv"></span></div>
+    <div class="drag" data-k="nutrient"><span class="ic sack"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6.6c0-1.3 1.4-2.2 3-2.2s3 .9 3 2.2c0 .9-.7 1.5-1.2 2.1 2.7 1.7 4.4 4.2 4.4 6.9 0 3.1-2.8 5-6.2 5s-6.2-1.9-6.2-5c0-2.7 1.7-5.2 4.4-6.9-.5-.6-1.2-1.2-1.2-2.1z" fill="#f3e4c8" stroke="#c39a63" stroke-width="1.2"/><path d="M9.4 6.4h5.2" stroke="#a97c46" stroke-width="1.6" stroke-linecap="round"/><path d="M10.2 13.4h3.6" stroke="#c9a271" stroke-width="1.2" stroke-linecap="round"/></svg></span>養分<span class="lvd" data-lvd="nutrient"></span><span class="lv"></span></div>
+    <div class="drag seed" data-seed="leafy"><span class="ic seed leafy"><svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="11" cy="14.6" rx="6.2" ry="5.4" transform="rotate(-24 11 14.6)" fill="#eef6d6"/><path d="M11.6 9.4c-.4-2.6.8-4.6 3.4-5.4.5 2.5-.6 4.5-3.4 5.4z" fill="#7fb84a"/><path d="M10.6 12.2c-1.8-1.6-3.9-1.7-6-.6 1.5 2 3.6 2.3 6 .6z" fill="#95c85f"/></svg></span>生菜<span class="sfx">種子</span></div>
+    <div class="drag seed" data-seed="bean"><span class="ic seed bean"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.2 16.8c-2.6-2.4-2.4-7 .6-9.8 3-2.8 7.6-2.6 9.4.4 1.8 3-1 5.6-3.4 6.6-2.4 1-4.6 1.2-6.6 2.8z" fill="#c98b52"/><path d="M9 14.6c1.2-2 3.4-3.2 5.6-3.6" stroke="#8f5a2c" stroke-width="1.4" fill="none" stroke-linecap="round"/></svg></span>豆<span class="sfx">種子</span></div>
+    <div class="drag seed" data-seed="tomato"><span class="ic seed tomato"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="14" r="6.4" fill="#e8563f"/><path d="M12 7.2c1.8-1.4 3.8-1.2 5.2.2-1.4 1.6-3.4 1.8-5.2.6-1.8 1.2-3.8 1-5.2-.6 1.4-1.4 3.4-1.6 5.2-.2z" fill="#5d9e3f"/><circle cx="9.8" cy="12.4" r="1.5" fill="#ff9d86" opacity=".85"/></svg></span>番茄<span class="sfx">種子</span></div>
     <button id="timeBtn">時光飛逝</button>
   </div>
 
@@ -315,7 +331,7 @@ function drawBean(c, cx, baseY, potH, r, gv, t, colors){
 var seedBadges = [];
 function barRow(c, cx, y, p){
   var keys = ["light", "water", "nutrient"];
-  var bw = 20, bh = 8, gap = 6;
+  var bw = 26, bh = 10, gap = 7;
   var total = keys.length * bw + (keys.length - 1) * gap;
   var x0 = cx - total / 2;
   keys.forEach(function(k, i){
@@ -334,7 +350,7 @@ function barRow(c, cx, y, p){
 function drawPot(c, r, p, index){
   var hover = state.hoverPot === index;
   var cx = r.x + r.w / 2;
-  var baseY = r.y + r.h - (H <= 320 ? 48 : 66);
+  var baseY = r.y + r.h - (H <= 320 ? 52 : 76);
 
   if (hover){
     roundRect(c, r.x + 2, r.y + 2, r.w - 4, r.h - 4, 14);
@@ -442,23 +458,23 @@ function drawPot(c, r, p, index){
   barRow(c, cx, baseY + 24, p);
 
   /* 種子徽章 */
-  var badgeW = 54, badgeH = 18, badgeX = cx - badgeW / 2, badgeY = baseY + 36;
+  var badgeW = 66, badgeH = 24, badgeX = cx - badgeW / 2, badgeY = baseY + 38;
   roundRect(c, badgeX, badgeY, badgeW, badgeH, 9);
   c.fillStyle = "rgba(255,255,255,.92)";
   c.fill();
   c.strokeStyle = "rgba(60,90,50,.28)";
   c.lineWidth = 1;
   c.stroke();
-  c.font = "600 11px system-ui, sans-serif";
-  c.fillStyle = p.seed === "bean" ? "#4b7a2f" : "#3f7f4a";
-  c.fillText(SEED_NAME[p.seed], cx, badgeY + 13);
+  c.font = "700 13px system-ui, sans-serif";
+  c.fillStyle = p.seed === "bean" ? "#4b7a2f" : (p.seed === "tomato" ? "#b8442f" : "#3f7f4a");
+  c.fillText(SEED_NAME[p.seed], cx, badgeY + 17);
   seedBadges[index] = { x: badgeX, y: badgeY, w: badgeW, h: badgeH };
 
   if (p.g > 0.02 && H > 320){
     var rate = growthOf(p).rate;
-    c.font = "600 11px system-ui, sans-serif";
+    c.font = "700 13px system-ui, sans-serif";
     c.fillStyle = rate > 0.95 ? "#3f9c52" : (rate > 0.6 ? "#c9803a" : "#c2503f");
-    c.fillText(Math.round(rate * 100) + "%", cx, badgeY + 34);
+    c.fillText(Math.round(rate * 100) + "%", cx, badgeY + 42);
     var causes = [];
     if (p.light === 0) causes.push("徒長");
     if (p.water === 0) causes.push("缺水");
@@ -466,9 +482,9 @@ function drawPot(c, r, p, index){
     if (p.nutrient === 0) causes.push("缺養分");
     if (p.nutrient === 2) causes.push("過肥");
     var tag = causes.length ? causes.slice(0, 2).join("·") : (p.light === 2 ? "光照充足" : "良好");
-    c.font = "11px system-ui, sans-serif";
+    c.font = "12px system-ui, sans-serif";
     c.fillStyle = "#7c8b74";
-    c.fillText(tag, cx, badgeY + 48);
+    c.fillText(tag, cx, badgeY + 58);
   }
 }
 
