@@ -1,0 +1,726 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>種植模擬器</title>
+<style>
+  :root{
+    --paper:#eef4e8; --ink:#22301f; --dim:#6f7f68; --line:rgba(60,90,50,.18);
+    --sun:#f2b13c; --water:#4a9cc4; --soil:#8a6a45;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;overflow:hidden;
+    background:radial-gradient(120% 90% at 50% 0%, #f7fbf1 0%, var(--paper) 55%, #e3ecd9 100%);
+    color:var(--ink);font-family:-apple-system,'Segoe UI','Microsoft JhengHei','PingFang TC',system-ui,sans-serif;
+    user-select:none;-webkit-user-select:none}
+  #app{position:fixed;inset:0;display:flex;flex-direction:column}
+
+  header{display:flex;align-items:center;gap:10px;padding:7px 14px 0;flex:0 0 auto}
+  h1{margin:0;font-size:15px;font-weight:800;letter-spacing:.02em}
+  #day{margin-left:auto;font-size:12px;color:var(--dim)}
+  #day b{color:var(--ink);font-size:14px;font-variant-numeric:tabular-nums}
+  #reset{border:1px solid var(--line);background:rgba(255,255,255,.7);color:var(--dim);
+    border-radius:9px;min-height:30px;padding:0 10px;font:inherit;font-size:12px;cursor:pointer}
+
+  /* 上方狀態／補給欄 */
+  #traybar{display:flex;align-items:center;gap:8px;padding:5px 14px 4px;flex:0 0 auto}
+  .drag{position:relative;min-height:42px;padding:0 11px;border-radius:11px;border:1px dashed rgba(60,90,50,.35);
+    background:rgba(255,255,255,.85);display:flex;align-items:center;gap:7px;cursor:grab;
+    touch-action:none;font-size:12.5px;color:var(--ink)}
+  .drag .ic{width:21px;height:21px;border-radius:6px;display:grid;place-items:center;font-size:12px;color:#fff}
+  .drag .lvd{display:flex;gap:3px;margin-left:3px}
+  .drag .lvd i{width:5px;height:9px;border-radius:2px;background:rgba(60,90,50,.16)}
+  .drag .lvd i.on{background:currentColor}
+  .drag[data-k="light"] .lvd{color:#e09a22}
+  .drag[data-k="water"] .lvd{color:#3f8fb8}
+  .drag[data-k="nutrient"] .lvd{color:#7a5c3c}
+  .drag .lv{font-size:11px;color:var(--dim)}
+  .drag.seed{border-style:solid;border-color:rgba(60,90,50,.22);background:rgba(255,255,255,.92)}
+  .drag.seed.locked{opacity:.38;cursor:not-allowed}
+  #timeBtn{margin-left:auto;min-height:42px;padding:0 18px;border-radius:11px;border:none;
+    background:linear-gradient(#ffc457,#e89a22);color:#3c2508;font:inherit;font-weight:800;font-size:13.5px;
+    cursor:pointer;box-shadow:0 3px 0 #b97b12}
+  #timeBtn:active{transform:translateY(2px);box-shadow:0 1px 0 #b97b12}
+  #timeBtn[disabled]{opacity:.5;box-shadow:none}
+
+  #stagewrap{position:relative;flex:1 1 auto;min-height:0}
+  canvas#stage{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+
+  #resultbar{flex:0 0 auto;padding:0 14px 8px;font-size:12px;color:var(--dim);min-height:20px}
+  #resultbar b{color:var(--ink)}
+
+  #ghost{position:fixed;z-index:20;pointer-events:none;opacity:.94;transform:translate(-50%,-50%) scale(1.03);
+    border-radius:11px;padding:6px 10px;font-size:12.5px;display:none;align-items:center;gap:6px;
+    background:#fff;box-shadow:0 10px 24px rgba(40,60,30,.25);border:1px solid var(--line)}
+
+  @media (max-height:560px){
+    header{padding:4px 10px 0}
+    h1{font-size:12.5px}
+    #reset{min-height:26px;font-size:11px}
+    #traybar{padding:3px 10px 2px;gap:6px}
+    .drag{min-height:36px;padding:0 8px;font-size:11px}
+    .drag .ic{width:17px;height:17px;font-size:10px}
+    .drag .lvd i{height:7px;width:4px}
+    #timeBtn{min-height:36px;font-size:12px;padding:0 13px}
+    #resultbar{font-size:11px;padding:0 10px 4px;min-height:16px}
+  }
+  html.dsh-embed header{padding-left:100px}
+  html.dsh-embed #traybar{padding-left:100px}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>種植模擬器</h1>
+    <div id="day">第 <b id="dayV">0</b> 天</div>
+    <button id="reset">重設</button>
+  </header>
+
+  <div id="traybar">
+    <div class="drag" data-k="light"><span class="ic" style="background:#f2b13c">☀</span>日照<span class="lvd" data-lvd="light"></span><span class="lv"></span></div>
+    <div class="drag" data-k="water"><span class="ic" style="background:#4a9cc4">水</span>水分<span class="lvd" data-lvd="water"></span><span class="lv"></span></div>
+    <div class="drag" data-k="nutrient"><span class="ic" style="background:#8a6a45">肥</span>養分<span class="lvd" data-lvd="nutrient"></span><span class="lv"></span></div>
+    <div class="drag seed" data-seed="leafy"><span class="ic" style="background:#3f7f4a">葉</span>生菜</div>
+    <div class="drag seed" data-seed="bean"><span class="ic" style="background:#4b7a2f">豆</span>豆</div>
+    <div class="drag seed" data-seed="tomato"><span class="ic" style="background:#c0392b">茄</span>番茄</div>
+    <button id="timeBtn">時光飛逝</button>
+  </div>
+
+  <div id="stagewrap"><canvas id="stage"></canvas></div>
+
+  <div id="resultbar">把種子或補給拖進盆裡。</div>
+</div>
+<div id="ghost"></div>
+
+<script>
+(function(){
+"use strict";
+
+var canvas = document.getElementById("stage");
+var ctx = canvas.getContext("2d");
+var DPR = Math.min(window.devicePixelRatio || 1, 2);
+var LEVELS = ["少", "中", "多"];
+var ICONS = { light: "☀", water: "水", nutrient: "肥" };
+var COLORS = { light: "#f2b13c", water: "#4a9cc4", nutrient: "#8a6a45" };
+var SEEDS = ["leafy", "bean", "tomato"];
+var SEED_NAME = { leafy: "生菜", bean: "豆", tomato: "番茄" };
+
+var state = {
+  pots: ["A", "B", "C"].map(function(id){
+    return { id: id, seed: "leafy", light: 1, water: 1, nutrient: 1, g: 0 };
+  }),
+  tray: { light: 1, water: 1, nutrient: 1 },
+  days: 0, growing: false, done: false,
+  hoverPot: -1,
+  particles: [], pops: []
+};
+
+/* ---------------- 植株圖 ---------------- */
+var IMG = {};
+["lettuce-adult","lettuce-seedling","lettuce-etiolated","lettuce-wilted",
+ "bean-adult","bean-seedling","bean-etiolated","bean-wilted",
+ "tomato-adult","tomato-seedling","tomato-etiolated","tomato-wilted"].forEach(function(k){
+  var im = new Image();
+  im.onload = function(){ draw(); };
+  im.src = "./tex/" + k + ".webp?v=6";
+  IMG[k] = im;
+});
+function spriteFor(p, gv, t){
+  var base = p.seed === "bean" ? "bean" : (p.seed === "tomato" ? "tomato" : "lettuce");
+  if (gv.etiolation > 0.5) return base + "-etiolated";
+  if (gv.wilt > 0.9) return base + "-wilted";
+  return base + (t < 0.55 ? "-seedling" : "-adult");
+}
+
+/* ---------------- 生長模型（依作物） ---------------- */
+function growthOf(p){
+  var T = {
+    leafy:  { l0: 0.42, l2: 1.18, w0: 0.35, w2: 0.70, n0: 0.55, n2: 0.78 },
+    bean:   { l0: 0.35, l2: 1.20, w0: 0.62, w2: 0.75, n0: 0.58, n2: 0.70 },
+    tomato: { l0: 0.35, l2: 1.20, w0: 0.45, w2: 0.72, n0: 0.50, n2: 0.68 }
+  }[p.seed] || { l0: 0.42, l2: 1.10, w0: 0.35, w2: 0.70, n0: 0.55, n2: 0.78 };
+
+  var l = p.light === 0 ? T.l0 : (p.light === 1 ? 1 : T.l2);
+  var w = p.water === 0 ? T.w0 : (p.water === 1 ? 1 : T.w2);
+  var n = p.nutrient === 0 ? T.n0 : (p.nutrient === 1 ? 1 : T.n2);
+
+  return {
+    rate: l * w * n,
+    etiolation: p.light === 0 ? 1 : 0,
+    wilt: p.water === 0 ? (p.seed === "bean" ? 0.7 : 1) : 0,
+    chlorosis: p.nutrient === 0 ? 1 : 0,
+    overwater: p.water === 2 ? 1 : 0,
+    overfeed: p.nutrient === 2 ? 1 : 0,
+    lush: p.light === 2 ? 1 : 0
+  };
+}
+
+/* ---------------- 版面 ---------------- */
+var W = 0, H = 0;
+function resize(){
+  var r = document.getElementById("stagewrap").getBoundingClientRect();
+  W = Math.max(320, Math.round(r.width));
+  H = Math.max(110, Math.round(r.height));
+  canvas.width = Math.floor(W * DPR);
+  canvas.height = Math.floor(H * DPR);
+  canvas.style.width = W + "px";
+  canvas.style.height = H + "px";
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  draw();
+}
+function potRects(){
+  var gap = Math.max(10, W * 0.02), pad = 16, n = state.pots.length;
+  var cw = (W - pad * 2 - gap * (n - 1)) / n;
+  var out = [];
+  for (var i = 0; i < n; i++) out.push({ x: pad + i * (cw + gap), y: 6, w: cw, h: H - 12 });
+  return out;
+}
+function potAt(x, y){
+  var rs = potRects();
+  for (var i = 0; i < rs.length; i++){
+    var r = rs[i];
+    if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) return i;
+  }
+  return -1;
+}
+
+/* ---------------- 繪圖 ---------------- */
+function roundRect(c, x, y, w, h, r){
+  c.beginPath();
+  c.moveTo(x + r, y);
+  c.arcTo(x + w, y, x + w, y + h, r);
+  c.arcTo(x + w, y + h, x, y + h, r);
+  c.arcTo(x, y + h, x, y, r);
+  c.arcTo(x, y, x + w, y, r);
+  c.closePath();
+}
+function mix(a, b, k){
+  function parse(s){
+    if (s.charAt(0) === "#") return [parseInt(s.slice(1,3),16), parseInt(s.slice(3,5),16), parseInt(s.slice(5,7),16)];
+    var m = s.match(/(\d+)\D+(\d+)\D+(\d+)/);
+    return m ? [+m[1], +m[2], +m[3]] : [80, 140, 60];
+  }
+  var A = parse(a), B = parse(b);
+  return "rgb(" + Math.round(A[0]+(B[0]-A[0])*k) + "," + Math.round(A[1]+(B[1]-A[1])*k) + "," + Math.round(A[2]+(B[2]-A[2])*k) + ")";
+}
+
+function leafShape(c, x, y, len, wid, ang, droop, top, bot){
+  c.save();
+  c.translate(x, y);
+  c.rotate(ang);
+  var g = c.createLinearGradient(0, -wid, 0, wid);
+  g.addColorStop(0, top);
+  g.addColorStop(1, bot);
+  c.fillStyle = g;
+  c.beginPath();
+  c.moveTo(0, 0);
+  c.bezierCurveTo(len*0.30, -wid, len*0.78, -wid*0.92 + droop, len, droop*1.3);
+  c.bezierCurveTo(len*0.78, wid*0.92 + droop, len*0.30, wid, 0, 0);
+  c.closePath();
+  c.fill();
+  c.strokeStyle = "rgba(30,60,25,.16)";
+  c.lineWidth = 1;
+  c.stroke();
+  c.beginPath();
+  c.moveTo(0, 0);
+  c.quadraticCurveTo(len*0.5, droop*0.5, len*0.96, droop*1.2);
+  c.strokeStyle = "rgba(255,255,255,.35)";
+  c.lineWidth = Math.max(1, wid*0.16);
+  c.stroke();
+  c.restore();
+}
+
+function drawLeafy(c, cx, baseY, potH, r, gv, t, colors){
+  var maxH = Math.min(r.h * (H <= 320 ? 0.44 : 0.56), Math.max(40, baseY - potH - 10));
+  var height = maxH * t * (0.62 + 0.38 * gv.rate) * (1 + gv.etiolation * 0.85);
+  var stemW = (2.6 + 3.2 * (1 - gv.etiolation)) * (0.5 + 0.5 * t);
+  var topX = cx + gv.etiolation * 8, topY = baseY - potH - 4 - height;
+
+  c.beginPath();
+  c.moveTo(cx, baseY - potH - 2);
+  c.quadraticCurveTo(cx + 3 + gv.wilt * 4, (baseY - potH + topY)/2, topX, topY);
+  c.strokeStyle = colors.g2;
+  c.lineWidth = stemW;
+  c.lineCap = "round";
+  c.stroke();
+
+  var leafN = Math.max(3, Math.round(7 + 11 * t * gv.rate * (1 - gv.etiolation * 0.45)));
+  for (var i = 0; i < leafN; i++){
+    var f = (i + 1) / (leafN + 0.6);
+    var ly = baseY - potH - 4 - height * f;
+    var lx = cx + (topX - cx) * f;
+    var side = i % 2 === 0 ? 1 : -1;
+    var taper = 1 - 0.55 * f;
+    var len = (r.w * 0.15 + 14) * (0.6 + 0.4 * t) * taper * (1 - gv.etiolation * 0.4);
+    var wid = len * 0.42;
+    var up = (i % 3 === 1) ? 0.5 : 0.32;
+    leafShape(c, lx, ly, len, wid, side * (up + gv.wilt * 0.5) + (side > 0 ? -0.18 : Math.PI + 0.18),
+              gv.wilt * len * 0.4 * side, colors.g1, colors.g2);
+  }
+  c.beginPath();
+  c.arc(topX, topY, Math.max(2.5, stemW * 0.9), 0, Math.PI * 2);
+  c.fillStyle = colors.g1;
+  c.fill();
+  return { top: topY, height: height, potTop: baseY - potH };
+}
+
+function drawBean(c, cx, baseY, potH, r, gv, t, colors){
+  var maxH = Math.min(r.h * (H <= 320 ? 0.50 : 0.62), Math.max(44, baseY - potH - 10));
+  var height = maxH * t * (0.70 + 0.30 * gv.rate) * (1 + gv.etiolation * 0.6);
+  var topX = cx + gv.etiolation * 8, topY = baseY - potH - 4 - height;
+
+  /* 莖 */
+  c.beginPath();
+  c.moveTo(cx, baseY - potH - 2);
+  c.quadraticCurveTo(cx - 5, (baseY - potH + topY)/2, topX, topY);
+  c.strokeStyle = colors.g2;
+  c.lineWidth = (2.4 + 2.2 * (1 - gv.etiolation)) * (0.6 + 0.4 * t);
+  c.lineCap = "round";
+  c.stroke();
+
+  /* 三出複葉：每個節左右各一片，末端一片 */
+  var nodes = Math.max(2, Math.round(2 + 4 * t * gv.rate));
+  for (var i = 0; i < nodes; i++){
+    var f = (i + 1) / (nodes + 0.5);
+    var ly = baseY - potH - 4 - height * f;
+    var lx = cx + (topX - cx) * f;
+    var len = (r.w * 0.075 + 8) * (0.65 + 0.35 * t) * (1 - gv.etiolation * 0.3);
+    var stalk = len * 0.5;
+
+    [-1, 1].forEach(function(side){
+      c.beginPath();
+      c.moveTo(lx, ly);
+      c.quadraticCurveTo(lx + side * stalk * 0.6, ly - 2, lx + side * stalk, ly + 1);
+      c.strokeStyle = colors.g2;
+      c.lineWidth = 1.6;
+      c.stroke();
+      leafShape(c,
+        lx + side * stalk, ly + 1,
+        len, len * 0.52,
+        side > 0 ? 0.18 : Math.PI - 0.18,
+        gv.wilt * len * 0.35,
+        colors.g1, colors.g2);
+    });
+  }
+
+  /* 頂芽 */
+  c.beginPath();
+  c.arc(topX, topY, 2.6, 0, Math.PI * 2);
+  c.fillStyle = colors.g1;
+  c.fill();
+  return { top: topY, height: height, potTop: baseY - potH };
+}
+
+var seedBadges = [];
+function barRow(c, cx, y, p){
+  var keys = ["light", "water", "nutrient"];
+  var bw = 20, bh = 8, gap = 6;
+  var total = keys.length * bw + (keys.length - 1) * gap;
+  var x0 = cx - total / 2;
+  keys.forEach(function(k, i){
+    var x = x0 + i * (bw + gap);
+    roundRect(c, x, y, bw, bh, 2.5);
+    c.fillStyle = "rgba(60,90,50,.13)";
+    c.fill();
+    if (p[k] > 0){
+      roundRect(c, x, y, bw * (p[k] / 2), bh, 2.5);
+      c.fillStyle = COLORS[k];
+      c.fill();
+    }
+  });
+}
+
+function drawPot(c, r, p, index){
+  var hover = state.hoverPot === index;
+  var cx = r.x + r.w / 2;
+  var baseY = r.y + r.h - (H <= 320 ? 48 : 66);
+
+  if (hover){
+    roundRect(c, r.x + 2, r.y + 2, r.w - 4, r.h - 4, 14);
+    c.fillStyle = "rgba(255,255,255,.7)";
+    c.fill();
+    c.strokeStyle = "rgba(79,156,58,.6)";
+    c.lineWidth = 2;
+    c.setLineDash([6, 4]);
+    c.stroke();
+    c.setLineDash([]);
+  }
+
+  var potW = Math.min(r.w * 0.52, H <= 320 ? 128 : 158);
+  var potH = Math.min(r.h * (H <= 320 ? 0.22 : 0.26), H <= 320 ? 34 : 72);
+
+  c.save();
+  c.beginPath();
+  c.ellipse(cx, baseY + 3, potW * 0.52, 7, 0, 0, Math.PI * 2);
+  c.fillStyle = "rgba(60,80,50,.16)";
+  c.filter = "blur(2px)";
+  c.fill();
+  c.restore();
+
+  var g = c.createLinearGradient(cx - potW/2, 0, cx + potW/2, 0);
+  g.addColorStop(0, "#a9613c");
+  g.addColorStop(0.35, "#c87e50");
+  g.addColorStop(1, "#8f4f31");
+  c.beginPath();
+  c.moveTo(cx - potW/2, baseY - potH);
+  c.lineTo(cx + potW/2, baseY - potH);
+  c.lineTo(cx + potW*0.38, baseY);
+  c.lineTo(cx - potW*0.38, baseY);
+  c.closePath();
+  c.fillStyle = g;
+  c.fill();
+
+  roundRect(c, cx - potW/2 - 2, baseY - potH - 7, potW + 4, 10, 4);
+  c.fillStyle = "#d08a5b";
+  c.fill();
+
+  c.beginPath();
+  c.ellipse(cx, baseY - potH - 2, potW/2 - 4, 6, 0, 0, Math.PI * 2);
+  c.fillStyle = "#4b3826";
+  c.fill();
+
+  var gv = growthOf(p), t = p.g;
+  if (t > 0.01){
+    var key = spriteFor(p, gv, t);
+    var img = IMG[key];
+    var potW2 = potW;
+    var hFactor = p.seed === "bean" ? 2.05 : (p.seed === "tomato" ? 1.62 : 1.10);
+    if (key.indexOf("etiolated") > 0) hFactor = p.seed === "bean" ? 2.3 : (p.seed === "tomato" ? 2.1 : 1.9);
+    if (key.indexOf("wilted") > 0) hFactor = p.seed === "bean" ? 1.5 : (p.seed === "tomato" ? 1.32 : 1.0);
+    if (key.indexOf("seedling") > 0) hFactor *= 0.55;
+    var targetH = potW2 * hFactor * (0.55 + 0.45 * t);
+    var avail2 = baseY - potH - 6;
+    if (targetH > avail2) targetH = avail2;
+
+    if (img && img.complete && img.naturalWidth){
+      var w = targetH * img.naturalWidth / img.naturalHeight;
+      if (w > r.w * 1.02){ var k2 = (r.w * 1.02) / w; w *= k2; targetH *= k2; }
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(r.x, 0, r.w, Math.max(0, baseY - potH + 4));
+      ctx.clip();
+      var f = "";
+      if (gv.chlorosis > 0.6) f += "hue-rotate(-26deg) saturate(.78) brightness(1.08) ";
+      if (gv.overwater > 0.6) f += "hue-rotate(-18deg) saturate(.62) brightness(.94) ";
+      if (gv.overfeed > 0.6) f += "sepia(.32) saturate(1.3) contrast(1.06) ";
+      if (gv.lush > 0.6) f += "saturate(1.2) contrast(1.06) ";
+      if (f) ctx.filter = f.trim();
+      var bury = targetH * 0.12;
+      var squash = 1 - gv.lush * 0.07 - gv.overwater * 0.05;
+      var h2 = targetH * squash;
+      var w2 = w * (1 + gv.lush * 0.05);
+      var topY = baseY - potH + 2 - h2 + bury;
+      var minTop = r.y + 4;
+      if (topY < minTop){
+        var cut = minTop - topY;
+        h2 -= cut; w2 -= cut * (w2 / h2 > 0 ? (w2 / h2) : 1) * 0 + 0;
+        w2 = h2 * (img.naturalWidth / img.naturalHeight);
+        topY = minTop;
+      }
+      ctx.drawImage(img, cx - w2 / 2, topY, w2, h2);
+      ctx.restore();
+    } else {
+      var colors = { g1: "#5fb247", g2: "#2f7a2a" };
+      if (p.seed === "bean") drawBean(c, cx, baseY, potH, r, gv, t, colors);
+      else drawLeafy(c, cx, baseY, potH, r, gv, t, colors);
+    }
+
+    /* 用土蓋住根部 */
+    ctx.beginPath();
+    ctx.ellipse(cx, baseY - potH - 2, potW / 2 - 4, 6, 0, 0, Math.PI * 2);
+    ctx.fillStyle = "#4b3826";
+    ctx.fill();
+  }
+
+  /* 標籤 */
+  c.textAlign = "center";
+  c.font = "600 12px system-ui, sans-serif";
+  c.fillStyle = hover ? "#22301f" : "#52624b";
+  c.fillText("盆 " + p.id, cx, baseY + 18);
+
+  barRow(c, cx, baseY + 24, p);
+
+  /* 種子徽章 */
+  var badgeW = 54, badgeH = 18, badgeX = cx - badgeW / 2, badgeY = baseY + 36;
+  roundRect(c, badgeX, badgeY, badgeW, badgeH, 9);
+  c.fillStyle = "rgba(255,255,255,.92)";
+  c.fill();
+  c.strokeStyle = "rgba(60,90,50,.28)";
+  c.lineWidth = 1;
+  c.stroke();
+  c.font = "600 11px system-ui, sans-serif";
+  c.fillStyle = p.seed === "bean" ? "#4b7a2f" : "#3f7f4a";
+  c.fillText(SEED_NAME[p.seed], cx, badgeY + 13);
+  seedBadges[index] = { x: badgeX, y: badgeY, w: badgeW, h: badgeH };
+
+  if (p.g > 0.02 && H > 320){
+    var rate = growthOf(p).rate;
+    c.font = "600 11px system-ui, sans-serif";
+    c.fillStyle = rate > 0.95 ? "#3f9c52" : (rate > 0.6 ? "#c9803a" : "#c2503f");
+    c.fillText(Math.round(rate * 100) + "%", cx, badgeY + 34);
+    var causes = [];
+    if (p.light === 0) causes.push("徒長");
+    if (p.water === 0) causes.push("缺水");
+    if (p.water === 2) causes.push("過濕");
+    if (p.nutrient === 0) causes.push("缺養分");
+    if (p.nutrient === 2) causes.push("過肥");
+    var tag = causes.length ? causes.slice(0, 2).join("·") : (p.light === 2 ? "光照充足" : "良好");
+    c.font = "11px system-ui, sans-serif";
+    c.fillStyle = "#7c8b74";
+    c.fillText(tag, cx, badgeY + 48);
+  }
+}
+
+function drawParticles(){
+  state.particles.forEach(function(q){
+    ctx.globalAlpha = Math.max(0, q.life);
+    ctx.fillStyle = q.color;
+    if (q.kind === "drop"){
+      ctx.beginPath(); ctx.ellipse(q.x, q.y, 2.2, 3.4, 0, 0, Math.PI * 2); ctx.fill();
+    } else if (q.kind === "grain"){
+      ctx.beginPath(); ctx.arc(q.x, q.y, 1.8, 0, Math.PI * 2); ctx.fill();
+    } else {
+      ctx.beginPath(); ctx.arc(q.x, q.y, q.r, 0, Math.PI * 2); ctx.fill();
+    }
+  });
+  ctx.globalAlpha = 1;
+  state.pops.forEach(function(q){
+    ctx.globalAlpha = Math.max(0, q.life);
+    ctx.font = "600 12px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#3f6b35";
+    ctx.fillText(q.text, q.x, q.y - (1 - q.life) * 18);
+  });
+  ctx.globalAlpha = 1;
+}
+
+function draw(){
+  ctx.clearRect(0, 0, W, H);
+  seedBadges = [];
+  var rs = potRects();
+  for (var i = 0; i < state.pots.length; i++) drawPot(ctx, rs[i], state.pots[i], i);
+  drawParticles();
+}
+
+/* ---------------- 粒子與提示 ---------------- */
+function spawn(kind, index){
+  var r = potRects()[index];
+  var cx = r.x + r.w / 2;
+  var potH = Math.min(r.h * 0.26, H <= 320 ? 50 : 72);
+  var top = r.y + r.h - 66 - potH - 6;
+  var n = kind === "light" ? 12 : 16;
+  for (var i = 0; i < n; i++){
+    state.particles.push({
+      kind: kind === "water" ? "drop" : (kind === "nutrient" ? "grain" : "spark"),
+      x: cx + (Math.random() - 0.5) * 54,
+      y: kind === "light" ? top - 26 - Math.random() * 18 : top - 40 - Math.random() * 14,
+      vy: kind === "light" ? -0.15 : (1.1 + Math.random() * 1.2),
+      vx: (Math.random() - 0.5) * 0.5,
+      life: 1,
+      r: 1.6 + Math.random() * 2.4,
+      color: kind === "water" ? "#4a9cc4" : (kind === "nutrient" ? "#8a6a45" : "#f2b13c")
+    });
+  }
+  state.pops.push({
+    x: cx, y: top - 30,
+    text: "+" + (kind === "light" ? "日照" : kind === "water" ? "水分" : "養分") + " " + LEVELS[state.tray[kind]],
+    life: 1
+  });
+  animateParticles();
+}
+function animateParticles(){
+  if (animateParticles.on) return;
+  animateParticles.on = true;
+  function step(){
+    var alive = false;
+    state.particles.forEach(function(q){
+      q.x += q.vx; q.y += q.vy;
+      if (q.kind === "spark"){ q.vy *= 0.96; q.life -= 0.02; } else q.life -= 0.022;
+      if (q.life > 0) alive = true;
+    });
+    state.particles = state.particles.filter(function(q){ return q.life > 0; });
+    state.pops.forEach(function(q){ q.life -= 0.016; });
+    state.pops = state.pops.filter(function(q){ return q.life > 0; });
+    draw();
+    if (alive || state.pops.length) requestAnimationFrame(step);
+    else animateParticles.on = false;
+  }
+  requestAnimationFrame(step);
+}
+
+function popText(index, text){
+  var r = potRects()[index];
+  var potH = Math.min(r.h * 0.26, H <= 320 ? 50 : 72);
+  state.pops.push({ x: r.x + r.w / 2, y: r.y + r.h - 66 - potH - 30, text: text, life: 1 });
+  animateParticles();
+}
+
+function syncSeedLock(){
+  document.querySelectorAll(".drag.seed").forEach(function(el){
+    el.classList.toggle("locked", state.done || state.growing);
+  });
+}
+
+/* ---------------- 拖曳 ---------------- */
+var ghost = document.getElementById("ghost");
+var drag = null;
+
+function syncTray(){
+  document.querySelectorAll(".drag").forEach(function(el){
+    if (el.dataset.seed) return;
+    var k = el.dataset.k;
+    var box = el.querySelector("[data-lvd]");
+    box.innerHTML = "";
+    for (var i = 0; i < 3; i++){
+      var d = document.createElement("i");
+      if (i <= state.tray[k]) d.className = "on";
+      box.appendChild(d);
+    }
+    var lv = el.querySelector(".lv");
+    if (lv) lv.textContent = LEVELS[state.tray[k]];
+  });
+}
+
+function startDrag(e, k){
+  if (state.growing) return;
+  drag = { k: k };
+  ghost.innerHTML = '<span class="ic" style="background:' + COLORS[k] + ';width:20px;height:20px;border-radius:6px;display:inline-grid;place-items:center;color:#fff;font-size:12px">' + ICONS[k] + '</span>' +
+    (k === "light" ? "日照" : k === "water" ? "水分" : "養分") + " " + LEVELS[state.tray[k]];
+  ghost.style.display = "flex";
+  moveGhost(e.clientX, e.clientY);
+}
+
+function startSeedDrag(e, seed){
+  if (state.growing || state.done){
+    document.getElementById("resultbar").textContent = "這一輪已完結，按右上角「重設」後才可換種子。";
+    return;
+  }
+  drag = { seed: seed };
+  ghost.innerHTML = '<span class="ic" style="background:' + (seed === "bean" ? "#4b7a2f" : "#3f7f4a") + ';width:20px;height:20px;border-radius:6px;display:inline-grid;place-items:center;color:#fff;font-size:12px">' +
+    (seed === "bean" ? "豆" : "葉") + '</span>種子 · ' + SEED_NAME[seed];
+  ghost.style.display = "flex";
+  moveGhost(e.clientX, e.clientY);
+}
+function moveGhost(x, y){
+  ghost.style.left = x + "px";
+  ghost.style.top = y + "px";
+  var r = canvas.getBoundingClientRect();
+  var idx = potAt(x - r.left, y - r.top);
+  if (idx !== state.hoverPot){ state.hoverPot = idx; draw(); }
+}
+function endDrag(e){
+  if (!drag) return;
+  var r = canvas.getBoundingClientRect();
+  var idx = potAt(e.clientX - r.left, e.clientY - r.top);
+  if (idx >= 0){
+    if (drag.seed){
+      if (state.pots[idx].seed !== drag.seed){
+        state.pots[idx].seed = drag.seed;
+        state.pots[idx].g = 0;
+        popText(idx, "種子 · " + SEED_NAME[drag.seed]);
+      }
+    } else {
+      state.pots[idx][drag.k] = state.tray[drag.k];
+      spawn(drag.k, idx);
+    }
+  }
+  drag = null;
+  ghost.style.display = "none";
+  state.hoverPot = -1;
+  draw();
+}
+
+/* ---------------- 時光飛逝 ---------------- */
+function timeLapse(){
+  if (state.growing || state.done) return;
+  state.growing = true;
+  state.done = true;
+  document.getElementById("timeBtn").disabled = true;
+  syncSeedLock();
+
+  var t0 = performance.now(), dur = 2200;
+  var targets = state.pots.map(function(p){ return growthOf(p).rate; });
+
+  function frame(now){
+    var k = Math.min(1, (now - t0) / dur);
+    var ease = 1 - Math.pow(1 - k, 3);
+    state.pots.forEach(function(p, i){ p.g = Math.min(1, ease * (0.55 + 0.45 * targets[i])); });
+    state.days = Math.round(30 * ease);
+    document.getElementById("dayV").textContent = state.days;
+    draw();
+    if (k < 1) requestAnimationFrame(frame);
+    else finish();
+  }
+  requestAnimationFrame(frame);
+}
+
+function finish(){
+  state.growing = false;
+  var best = 0;
+  state.pots.forEach(function(p, i){ if (growthOf(p).rate > growthOf(state.pots[best]).rate) best = i; });
+  var b = state.pots[best];
+  document.getElementById("resultbar").innerHTML =
+    "生長最好：<b>盆 " + b.id + "</b>（" + SEED_NAME[b.seed] + "，指數 " + Math.round(growthOf(b).rate * 100) + "）";
+
+  /* 分數＝達到「適中或更好」的盆數（0–3） */
+  var okCount = state.pots.filter(function(p){ return growthOf(p).rate >= 0.99; }).length;
+  if (window.parent && window.parent !== window){
+    try { parent.postMessage({ type: "game-score", score: okCount }, location.origin); } catch(e){}
+  }
+
+  var btn = document.getElementById("timeBtn");
+  btn.disabled = false;
+  btn.textContent = "再種一次";
+  btn.onclick = resetAll;
+}
+
+function resetAll(){
+  state.pots.forEach(function(p){ p.g = 0; });
+  state.days = 0; state.done = false; state.growing = false;
+  document.getElementById("dayV").textContent = "0";
+  document.getElementById("resultbar").textContent = "把種子或補給拖進盆裡。";
+  var btn = document.getElementById("timeBtn");
+  btn.textContent = "時光飛逝";
+  btn.disabled = false;
+  btn.onclick = timeLapse;
+  syncSeedLock();
+  draw();
+}
+
+/* ---------------- 綁定 ---------------- */
+document.querySelectorAll(".drag").forEach(function(el){
+  if (el.dataset.seed){
+    var sd = el.dataset.seed;
+    el.addEventListener("pointerdown", function(e){ startSeedDrag(e, sd); });
+    return;
+  }
+  var k = el.dataset.k;
+  el.addEventListener("pointerdown", function(e){ startDrag(e, k); });
+  el.addEventListener("click", function(){
+    if (state.growing || state.done) return;
+    state.tray[k] = (state.tray[k] + 1) % 3;
+    syncTray();
+  });
+});
+window.addEventListener("pointermove", function(e){ if (drag) moveGhost(e.clientX, e.clientY); });
+window.addEventListener("pointerup", function(e){ if (drag) endDrag(e); });
+window.addEventListener("pointercancel", function(){
+  drag = null; ghost.style.display = "none"; state.hoverPot = -1; draw();
+});
+
+document.getElementById("timeBtn").onclick = timeLapse;
+document.getElementById("reset").onclick = function(){
+  state.pots.forEach(function(p){ p.light = 1; p.water = 1; p.nutrient = 1; p.seed = "leafy"; p.g = 0; });
+  resetAll();
+};
+
+window.addEventListener("resize", resize);
+resize();
+syncTray();
+syncSeedLock();
+draw();
+})();
+</script>
+</body>
+</html>

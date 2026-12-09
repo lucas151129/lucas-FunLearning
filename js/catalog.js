@@ -199,6 +199,16 @@ const GAMES = [
     entry: "games/science/space-garden/index.html",
   },
   {
+    id: "sci-plant-lab",
+    category: "science",
+    title: "種植模擬器",
+    level: "lower",
+    blurb: "拖入日照、水分、養分，種下生菜、豆或番茄，按時光飛逝比較三盆的結果。",
+    maxScore: 3,
+    icon: "assets/games/sci-plant-lab.png?v=1",
+    entry: "games/science/plant-lab/index.html",
+  },
+  {
     id: "sci-microscope",
     category: "science",
     title: "虛擬顯微鏡",
