@@ -179,6 +179,16 @@ const GAMES = [
     entry: "games/math/forge/index.html",
   },
   {
+    id: "math-equation",
+    category: "math",
+    title: "解方程模擬器",
+    level: "middle",
+    blurb: "拖動項到等號另一邊，逐步解出 x；三種難度，每輪十題。",
+    maxScore: 10,
+    icon: "assets/games/math-equation.png?v=1",
+    entry: "games/math/equation-sim/index.html",
+  },
+  {
     id: "sci-starforge",
     category: "science",
     title: "星際工坊",
