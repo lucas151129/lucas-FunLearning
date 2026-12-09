@@ -268,6 +268,16 @@ const GAMES = [
     icon: "assets/games/sci-organs.png?v=1",
     entry: "games/science/human-organs/index.html",
   },
+  {
+    id: "sci-water",
+    category: "science",
+    title: "水的旅程",
+    level: "middle",
+    blurb: "調節水溫、風與高度，觀察蒸發、凝結、降水與收集；再到應變中心處理東江斷水七日。",
+    maxScore: 600,
+    icon: "assets/games/sci-water.png?v=1",
+    entry: "games/science/water-journey/index.html",
+  },
 ];
 
 function categoryById(id) {

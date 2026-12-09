@@ -233,6 +233,8 @@ const I18n = (() => {
       "game.sci-air.blurb": "先預測，再做公平測試：密封、膠樽大小、出氣口與力度，找出空氣炮的秘密。",
       "game.sci-starforge.title": "星際工坊",
       "game.sci-starforge.blurb": "在漂浮天文台用 3D 座標、旋轉、縮放、燈光與動畫修復五件展品。",
+      "game.sci-water.title": "水的旅程",
+      "game.sci-water.blurb": "調節水溫、風與高度，觀察蒸發、凝結、降水與收集；再到應變中心處理東江斷水七日。",
       "guest.hint": "你現在是訪客。可以先玩，登入後成績才會記入排行榜。",
       "side.title": "這款遊戲",
       "side.note": "滿分 {max}。排行榜保留每人的最佳成績，並換成百分加進總榜。",
@@ -458,6 +460,8 @@ const I18n = (() => {
       "game.sci-air.blurb": "先预测，再做公平测试：密封、塑料瓶大小、出气口与力度，找出空气炮的秘密。",
       "game.sci-starforge.title": "星际工坊",
       "game.sci-starforge.blurb": "在漂浮天文台用 3D 坐标、旋转、缩放、灯光和动画修复五件展品。",
+      "game.sci-water.title": "水的旅程",
+      "game.sci-water.blurb": "调节水温、风与高度，观察蒸发、凝结、降水与收集；再到应变中心处理东江断水七日。",
       "guest.hint": "你现在是访客。可以先玩，登录后成绩才会记入排行榜。",
       "side.title": "这款游戏",
       "side.note": "满分 {max}。排行榜保留每人的最佳成绩，并换成百分加进总榜。",
@@ -683,6 +687,8 @@ const I18n = (() => {
       "game.sci-air.blurb": "Predict first, then run fair tests on sealing, bottle size, nozzle size and pull force.",
       "game.sci-starforge.title": "Star Forge",
       "game.sci-starforge.blurb": "Restore five exhibits aboard a floating observatory using 3D position, rotation, scale, light, and animation.",
+      "game.sci-water.title": "Journey of a Drop",
+      "game.sci-water.blurb": "Adjust temperature, wind and altitude to run evaporation, condensation, precipitation and collection, then manage a seven-day East River shutdown.",
       "guest.hint": "You're a guest. You can play now. Log in if you want the score on the board.",
       "side.title": "This game",
       "side.note": "Out of {max}. The board keeps each player's best score, then turns it into points out of 100 for the total.",
@@ -780,3 +786,4 @@ const I18n = (() => {
     set,
   };
 })();
+

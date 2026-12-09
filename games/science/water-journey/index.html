@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>水的旅程</title>
+<link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+
+<canvas id="scene" aria-hidden="true"></canvas>
+
+<div class="hud">
+  <div class="brand" id="brand"><span class="brand__dot"></span>水的旅程</div>
+  <div class="hud__actions">
+    <button class="ico" id="btnSound" aria-label="音效" title="音效">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M4 9.5h3.2L12 5.4v13.2L7.2 14.5H4z"/>
+        <path id="soundWave" d="M16 9.2a4 4 0 0 1 0 5.6M18.6 6.8a7.6 7.6 0 0 1 0 10.4"/>
+        <path id="soundMute" d="M16.4 9.6l4.2 4.8M20.6 9.6l-4.2 4.8" style="display:none"/>
+      </svg>
+    </button>
+    <button class="ico" id="btnHome" aria-label="重新開始" title="重新開始">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M4 11.2 12 5l8 6.2"/><path d="M6.4 10.2V19h11.2v-8.8"/>
+      </svg>
+    </button>
+  </div>
+</div>
+
+<!-- 封面 -->
+<section class="screen screen--intro" id="scrIntro">
+  <div class="scrim"></div>
+  <div class="intro">
+    <div class="intro__rule"></div>
+    <h1>水的旅程</h1>
+    <p>由一滴水開始，經歷蒸發、凝結、降水與收集。<br>然後進入應變中心，處理東江供水中斷七日。</p>
+    <button class="btn btn--primary" id="btnStart">開始旅程</button>
+  </div>
+</section>
+
+<!-- 第一幕 -->
+<section class="panel" id="panel" hidden></section>
+<nav class="steps" id="steps" hidden>
+  <div class="step" data-s="1">蒸發</div>
+  <div class="step" data-s="2">凝結</div>
+  <div class="step" data-s="3">降水</div>
+  <div class="step" data-s="4">收集</div>
+</nav>
+
+<!-- 第二幕 -->
+<section class="screen screen--brief" id="scrBrief" hidden>
+  <div class="brief">
+    <h2>東江斷水七日</h2>
+    <p>香港約七成淡水來自東江。假設輸水管道因事故停止供水七日，你要在應變中心維持全港供水。</p>
+    <div class="brief__stats">
+      <div><span>水塘存量</span><b>87.9<small>%</small></b><i>515.3 百萬立方米</i></div>
+      <div><span>每日需求</span><b>270<small>萬 m³</small></b><i>全港住宅及工商</i></div>
+      <div><span>每日抽水上限</span><b>155<small>萬 m³</small></b><i>教學假設，受泵房及管道限制</i></div>
+    </div>
+    <button class="btn btn--primary" id="btnBriefIn">進入應變中心</button>
+  </div>
+</section>
+
+<section class="city" id="city" hidden></section>
+
+<!-- 測驗 -->
+<section class="screen screen--quiz" id="scrQuiz" hidden></section>
+
+<!-- 結算 -->
+<section class="screen screen--end" id="scrEnd" hidden></section>
+
+<div class="err" id="err" hidden></div>
+
+<div class="rotate" id="rotate">
+  <svg viewBox="0 0 48 48" width="56" height="56" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <rect x="13" y="8" width="22" height="32" rx="4"/>
+    <path d="M18 40l4-4 4 4"/>
+  </svg>
+  <p>請把手機橫放，再繼續。</p>
+</div>
+
+<script src="js/world.js"></script>
+<script src="js/act1.js"></script>
+<script src="js/act2.js"></script>
+<script src="js/quiz.js"></script>
+<script src="js/main.js"></script>
+
+</body>
+</html>
+
+
+
